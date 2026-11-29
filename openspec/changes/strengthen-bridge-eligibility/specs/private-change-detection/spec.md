@@ -7,12 +7,12 @@ Bridge **MUST** 為 `repo-01`～`repo-06` 各自維護只含 public-safe stage �
 #### Scenario: 各 alias 的必要集合
 
 - **WHEN** 判定任一 alias 的結果
-- **THEN** 必要集合 **MUST** 為下表（一般 npm adapter 滿足任一群組即可）
+- **THEN** 必要集合 **MUST** 為下表（單一集合，不設替代組合）
 - **AND** 集合 **MUST NOT** 含 private repository 名稱，且名稱 **MUST** 全部屬於 stage evidence 白名單
 
 | Alias | 必要 stage |
 | --- | --- |
-| repo-01、repo-02 | `check:ci`，或 `lint`、`typecheck`、`test` 三者 |
+| repo-01、repo-02 | `check:ci` |
 | repo-03 | `package-json`、`package-lock`、`install`、`check:ci` |
 | repo-04 | `install`、`portable-ci-entrypoint` |
 | repo-05 | `unit-tests`、`candidate-contract`、`architecture-json`、`architecture-doc`、`openspec-strict` |
@@ -25,15 +25,10 @@ Bridge **MUST** 為 `repo-01`～`repo-06` 各自維護只含 public-safe stage �
 - **AND** **MUST NOT** 為 `PASSED`
 - **AND** PR 模式的 status **MUST** 為 `error`
 
-#### Scenario: 一般 adapter 三項齊備
+#### Scenario: 沒有 check:ci 的一般 adapter
 
-- **WHEN** 一般 npm adapter 沒有 `check:ci`，但 `lint`、`typecheck`、`test` 皆為 `PASS`，且沒有 `FAIL`
-- **THEN** 結果 **MUST** 為 `PASSED`
-
-#### Scenario: 缺少 typecheck
-
-- **WHEN** 一般 npm adapter 沒有 `check:ci`，且 `lint`、`test` 為 `PASS`、`typecheck` 為 `SKIP`
-- **THEN** 結果 **MUST** 為 `UNVERIFIED`
+- **WHEN** 一般 npm adapter 沒有 `check:ci`，即使 `lint`、`typecheck`、`test` 皆為 `PASS`
+- **THEN** 結果 **MUST** 為 `UNVERIFIED`（不接受 `lint`+`typecheck`+`test` 作為替代組合）
 
 #### Scenario: 必要 stage 為 advisory 或 skip
 
@@ -63,7 +58,7 @@ Bridge **MUST** 為 `repo-01`～`repo-06` 各自維護只含 public-safe stage �
 
 ### Requirement: 必要 stage 規則 MUST 先以 warning 期導入
 
-在 enforce 啟用前，bridge **MUST** 先以 warning 期運行：只在 job summary 標示必要 stage 缺口（stage 名稱與計數），且 **MUST NOT** 改變 `ci_outcome` 或 commit status。進入 enforce 期 **MUST** 以獨立變更進行，並以變更前基準 evidence 證明沒有非預期的結果改變。
+在 enforce 啟用前，bridge **MUST** 先以 warning 期運行：只在 job summary 與 job output 標示必要 stage 缺口（stage 名稱與計數），且 **MUST NOT** 改變 `ci_outcome` 或 commit status。進入 enforce 期 **MUST** 以獨立變更進行，並以變更前基準 evidence 證明沒有非預期的結果改變。
 
 #### Scenario: Warning 期缺必要 stage
 

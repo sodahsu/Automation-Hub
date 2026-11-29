@@ -3,19 +3,19 @@
 ## 1. 基準與盤點（改動前）
 
 - [ ] 1.1 對六個 alias 各取一份變更前的 sanitized stage evidence（`hub-stage-evidence-<alias>-attempt-<n>`），記錄 stage 名稱與狀態，作為影響清單的事實依據。
-- [ ] 1.2 由使用者在 runtime 確認 repo-01／02 的目標倉 scripts（只回報 `check:ci`／`lint`／`typecheck`／`test` 是否宣告，不寫入公開檔案）。
+- [ ] 1.2 D1 待確認：由使用者在 runtime 確認 repo-01／02 實際對應哪兩個倉，及其 scripts 是否宣告 `check:ci`（不寫入公開檔案）。D1 確認後才進行 enforce 期。
 - [ ] 1.3 依 1.1／1.2 更新 `design.md` 的影響清單；若有 alias 會變 `UNVERIFIED`，先與使用者決定修目標倉或調整集合。
 
 ## 2. Warning 期實作
 
-- [ ] 2.1 在 `bridge-evidence.py` 新增必要集合（any-of 群組）與缺口計算，單一來源。
-- [ ] 2.2 缺口只寫進 job summary（stage 名稱與計數），`ci_outcome` 不變。
-- [ ] 2.3 測試：集合內名稱皆在 `STAGES` 白名單；各 alias 缺一個必要 stage 時有缺口；完整時無缺口。
+- [x] 2.1 在 `bridge-evidence.py` 新增必要集合（單一集合，無替代組合）與缺口計算，單一來源。
+- [x] 2.2 缺口只寫進 job summary 與 job output（stage 名稱與計數），`ci_outcome`、commit status、exit code 不變。
+- [x] 2.3 測試：集合內名稱皆在 `STAGES` 白名單；only-lint、必要 stage 為 `SKIP`／`ADVISORY`、repo-05／06 缺 stage 皆有 warning 且 outcome 不變；完整時無 warning。
 
-## 3. Enforce 期實作
+## 3. Enforce 期實作（D1 確認後才進行）
 
 - [ ] 3.1 缺口使 `PASSED` 降為 `UNVERIFIED`；`FAILED`／`INFRASTRUCTURE_ERROR` 判定不變。
-- [ ] 3.2 負向測試：只有 `lint` PASS 為 `UNVERIFIED`；`lint`+`test` 缺 `typecheck` 為 `UNVERIFIED`；`check:ci` 為 `SKIP` 或 `ADVISORY` 為 `UNVERIFIED`；repo-05／06 缺任一必要 stage 為 `UNVERIFIED`。
+- [ ] 3.2 負向測試：只有 `lint` PASS 為 `UNVERIFIED`；`check:ci` 為 `SKIP` 或 `ADVISORY` 為 `UNVERIFIED`；repo-05／06 缺任一必要 stage 為 `UNVERIFIED`。
 - [ ] 3.3 正向測試：各 alias 的完整必要集合為 `PASSED`；repo-06 的 `claim-harvest`／`source-backlog` 為 `SKIP`、`stale-fact-audit` 為 `ADVISORY` 仍可 `PASSED`。
 - [ ] 3.4 確認 `run-ci.sh` 的 exit code 與既有輸出不變，`test-run-ci-portable.sh`、`test-stage-evidence.sh`、`test-bridge-evidence.sh` 皆通過。
 
@@ -26,8 +26,8 @@
 
 ## 5. 文件
 
-- [ ] 5.1 README 回滾段：把「revert #34 的橋接變更」改為實際 PR 編號（#35、#43、#44）。
-- [ ] 5.2 README 補必要 stage 規則與 warning／enforce 兩階段說明，並與「SKIP 不等於已驗證」表格一致。
+- [x] 5.1 README 回滾段：把「revert #34 的橋接變更」改為實際 PR 編號（#35、#43、#44）。
+- [ ] 5.2 README 補必要 stage 規則與 warning／enforce 兩階段說明（warning 期說明已補，enforce 期待 D1 後更新），並與「SKIP 不等於已驗證」表格一致。
 - [ ] 5.3 `SECURITY.md` 確認無需變更；若必要集合需出現在文件，只寫 stage 名稱，不寫 private repository 名稱。
 - [ ] 5.4 跑 `scripts/security` 稽核與 `openspec validate --all --strict`，記錄結果。
 
