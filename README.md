@@ -186,11 +186,11 @@ PR 模式針對 dispatch 指定的完整 SHA 取得程式碼，repo-06 使用 sp
 | `INFRASTRUCTURE_ERROR` | checkout、備料、工具無法執行、取消或證據缺失／不一致 | `error` |
 | `SKIP` | 重複請求未取得 claim，或單一 stage 未執行 | 重複請求不改寫狀態 |
 
-一般 adapter 只驗證實際存在的 scripts；不能以單一 stage PASS 代替目標未宣告的必要檢查。若取消或 API 異常使 report 無法完成，pending 不是通過；請重新執行原始 run 的全部 jobs。
+一般 adapter 只驗證實際存在的 scripts；不能以單一 stage PASS 代替目標未宣告的必要檢查。`bridge-evidence.py` 的 `REQUIRED` 是每個 alias 必要 stage 的單一來源（repo-01、02 為 `check:ci`）。目前為 warning 期：缺必要 stage 時只在 job summary 顯示 `Warning: required stages missing`，結果與 status 不變（repo-03、04 沿用既有強制）；enforce 期另案進行。若取消或 API 異常使 report 無法完成，pending 不是通過；請重新執行原始 run 的全部 jobs。
 
 ### 回滾
 
-若出現不正確的 status、重複檢查或摘要外洩，停止觸發受影響 workflow，依 `SECURITY.md` 處理外洩。由維護者在獨立 PR revert #34 的橋接變更，先重跑離線測試及安全稽核再合併；不需修改 alias、憑證或權限。回滾不會刪除既有 status；舊 attempt 的 pending 不得當作通過。
+若出現不正確的 status、重複檢查或摘要外洩，停止觸發受影響 workflow，依 `SECURITY.md` 處理外洩。由維護者在獨立 PR revert #35、#43、#44 的橋接變更，先重跑離線測試及安全稽核再合併；不需修改 alias、憑證或權限。回滾不會刪除既有 status；舊 attempt 的 pending 不得當作通過。
 
 ## Hub 自身的六倉 regression
 

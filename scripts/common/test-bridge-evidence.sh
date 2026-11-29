@@ -111,6 +111,62 @@ with tempfile.TemporaryDirectory() as directory:
                                                stages=[dict(name='lint', status='PASS')])))
     publish('INFRASTRUCTURE_ERROR', 'PASSED')
 
+    # Warning phase: missing required stages are reported but never change the outcome.
+    source_text = helper.read_text()
+    namespace = {}
+    exec(compile(source_text[:source_text.index('def status_gate')], 'bridge-evidence', 'exec'), namespace)
+    assert all(names <= namespace['STAGES'] for names in namespace['REQUIRED'].values())
+    assert set(namespace['REQUIRED']) == {f'repo-0{n}' for n in range(1, 7)}
+    assert namespace['REQUIRED']['repo-01'] == namespace['REQUIRED']['repo-02'] == {'check:ci'}
+
+    def warn_case(alias, stage_map, runner_result, expected):
+        stage_evidence.write_text(json.dumps(dict(schemaVersion=1, target=alias,
+                                                   stages=[dict(name=n, status=s) for n, s in stage_map.items()])))
+        summary.write_text('')
+        output.write_text('')
+        subprocess.run([sys.executable, str(helper), 'publish', str(stage_evidence)],
+                       env=dict(env, TARGET_ALIAS=alias, RUNNER_OUTCOME=runner_result), check=True)
+        text, out = summary.read_text(), output.read_text()
+        assert f'{alias}: {expected}' in text and f'ci_outcome={expected}\n' in out, (text, out)
+        return text, out
+
+    def expect_warning(alias, stage_map, expected, names):
+        text, out = warn_case(alias, stage_map, expected, expected)
+        assert f'required stages missing: {len(names)} ({", ".join(sorted(names))})' in text, text
+        assert f'required_missing_count={len(names)}\n' in out, out
+
+    def expect_no_warning(alias, stage_map, runner_result='PASSED', expected='PASSED'):
+        text, out = warn_case(alias, stage_map, runner_result, expected)
+        assert 'required stages missing' not in text and 'required_missing_count=0\n' in out, (text, out)
+
+    required = namespace['REQUIRED']
+    expect_warning('repo-01', dict(lint='PASS', typecheck='SKIP', test='SKIP'), 'PASSED', ['check:ci'])
+    expect_warning('repo-02', dict(lint='PASS', test='PASS', typecheck='PASS'), 'PASSED', ['check:ci'])
+    expect_warning('repo-01', {'check:ci': 'SKIP', 'lint': 'PASS'}, 'PASSED', ['check:ci'])
+    expect_warning('repo-02', {'check:ci': 'ADVISORY', 'lint': 'PASS'}, 'PASSED', ['check:ci'])
+    full05 = {name: 'PASS' for name in required['repo-05']}
+    expect_warning('repo-05', {k: v for k, v in full05.items() if k != 'openspec-strict'}, 'PASSED', ['openspec-strict'])
+    expect_warning('repo-05', dict(full05, **{'unit-tests': 'SKIP', 'architecture-doc': 'ADVISORY'}), 'PASSED',
+                   ['architecture-doc', 'unit-tests'])
+    full06 = {name: 'PASS' for name in required['repo-06']}
+    expect_warning('repo-06', {k: v for k, v in full06.items() if k != 'vault-health'}, 'PASSED', ['vault-health'])
+    expect_warning('repo-06', dict(full06, **{'memory-health': 'SKIP'}), 'PASSED', ['memory-health'])
+    # An UNVERIFIED run keeps its result and also shows the gap.
+    expect_warning('repo-01', dict(lint='SKIP'), 'UNVERIFIED', ['check:ci'])
+    # Stage evidence stays untouched: no gap leaks into the evidence schema.
+    assert set(json.loads(stage_evidence.read_text())) == {'schemaVersion', 'target', 'stages'}
+
+    # No warning when every required stage passes (non-required stages do not matter).
+    expect_no_warning('repo-01', {'check:ci': 'PASS', 'install': 'PASS', 'lint': 'SKIP'})
+    expect_no_warning('repo-02', {'check:ci': 'PASS'})
+    expect_no_warning('repo-03', {name: 'PASS' for name in required['repo-03']})
+    expect_no_warning('repo-04', {name: 'PASS' for name in required['repo-04']})
+    expect_no_warning('repo-05', full05)
+    expect_no_warning('repo-06', dict(full06, **{'stale-fact-audit': 'ADVISORY', 'claim-harvest': 'SKIP',
+                                                   'source-backlog': 'SKIP', 'python-deps': 'PASS'}))
+    # FAILED and infrastructure results never gain a warning.
+    expect_no_warning('repo-05', dict(full05, **{'unit-tests': 'FAIL'}), 'FAILED', 'FAILED')
+
     detector = yaml.safe_load((root / '.github/workflows/detect-private-changes.yml').read_text())
     detector_body = detector['jobs']['detect']['steps'][0]['run']
     detector_script = 'set -Eeuo pipefail\naliases=(repo-01)\n' + detector_body[detector_body.index('pr_failures=0'):]

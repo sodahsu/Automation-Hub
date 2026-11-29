@@ -14,6 +14,19 @@ stale-fact-audit hub-drift index-drift relation-health memory-health source-link
 claim-harvest source-backlog portable-ci-entrypoint check:ci lint typecheck test build
 """.split())
 SETUP = set("package-json package-lock package-manager install local-git-baseline python-deps".split())
+# Single source of required stages per alias (names only, public-safe). Only ENFORCED aliases gate
+# the outcome today; the rest are reported as a warning until the enforce phase (openspec
+# strengthen-bridge-eligibility).
+REQUIRED = {
+    "repo-01": {"check:ci"},
+    "repo-02": {"check:ci"},
+    "repo-03": {"package-json", "package-lock", "install", "check:ci"},
+    "repo-04": {"install", "portable-ci-entrypoint"},
+    "repo-05": set("unit-tests candidate-contract architecture-json architecture-doc openspec-strict".split()),
+    "repo-06": set("""skill-sync health-unit-tests metadata-normalizer vault-health followup-radar hub-drift
+        index-drift relation-health memory-health source-link-format""".split()),
+}
+ENFORCED = {"repo-03", "repo-04"}
 STATUSES = {"PASS", "FAIL", "ADVISORY", "SKIP", "UNVERIFIED"}
 
 
@@ -68,6 +81,7 @@ def publish(path):
         raise ValueError
     result = "INFRASTRUCTURE_ERROR"
     stages = []
+    missing = []
     try:
         stages = read_stages(path, alias)
         path.write_text(json.dumps({"schemaVersion": 1, "target": alias, "stages": stages}) + "\n")
@@ -75,8 +89,8 @@ def publish(path):
         unverified = any(stage["status"] == "UNVERIFIED" for stage in stages)
         passed = {stage["name"] for stage in stages if stage["status"] == "PASS"}
         verified = bool(passed - SETUP - {"stale-fact-audit"})
-        required = {"repo-03": {"package-json", "package-lock", "install", "check:ci"},
-                    "repo-04": {"install", "portable-ci-entrypoint"}}.get(alias, set())
+        required = REQUIRED[alias] if alias in ENFORCED else set()
+        missing = sorted(REQUIRED[alias] - passed)
         if outcome == "PASSED" and verified and required <= passed and not failed and not unverified:
             result = "PASSED"
         elif outcome == "FAILED" and failed and not SETUP.intersection(failed) and not unverified:
@@ -85,6 +99,7 @@ def publish(path):
             result = "UNVERIFIED"
     except (OSError, ValueError, TypeError, KeyError):
         stages = []
+        missing = []
         path.unlink(missing_ok=True)
 
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
@@ -94,8 +109,12 @@ def publish(path):
             print("| Stage | Status |\n| --- | --- |", file=summary)
             for stage in stages:
                 print(f"| {stage['name']} | {stage['status']} |", file=summary)
+        if missing and result in {"PASSED", "UNVERIFIED"}:
+            print(f"\nWarning: required stages missing: {len(missing)} ({', '.join(missing)}). "
+                  "Warning phase only; the result is unchanged.", file=summary)
     with open(os.environ["GITHUB_OUTPUT"], "a") as outputs:
         print(f"ci_outcome={result}", file=outputs)
+        print(f"required_missing_count={len(missing) if result in {'PASSED', 'UNVERIFIED'} else 0}", file=outputs)
         for name in ("pass", "fail", "skip"):
             print(f"{name}_count={sum(stage['status'] == name.upper() for stage in stages)}", file=outputs)
 
