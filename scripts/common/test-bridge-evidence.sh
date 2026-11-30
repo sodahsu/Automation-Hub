@@ -51,6 +51,40 @@ with tempfile.TemporaryDirectory() as directory:
     gate('report', second, False, second, 'success')
     gate('report', second, False)
 
+    # The workflow serializes identical alias/SHA runs before either can claim.
+    workflow = yaml.safe_load((root / '.github/workflows/private-ci.yml').read_text())
+    concurrency = workflow['concurrency']
+    assert 'private-ci-pr-{0}-{1}' in concurrency['group']
+    assert 'inputs.target, inputs.sha' in concurrency['group']
+    assert concurrency['cancel-in-progress'] is False
+    assert "needs.resolve.outputs.claimed_attempt == format('{0}', github.run_attempt)" in workflow['jobs']['ci']['if']
+    assert "needs.resolve.outputs.claimed_attempt == format('{0}', github.run_attempt)" in workflow['jobs']['report']['if']
+
+    # Exercise simultaneous contenders under the workflow's serialization contract.
+    import concurrent.futures
+    import threading
+    lock, barrier = threading.Lock(), threading.Barrier(2)
+    shared = temp / 'concurrent-status.json'
+    shared.write_text(json.dumps(dict(sha=sha, statuses=[], total_count=0)))
+    executions, writes = [], []
+    def contender(url):
+        barrier.wait()
+        with lock:
+            claim = subprocess.check_output([sys.executable, str(helper), 'claim', str(shared), sha, url], text=True).strip()
+            if claim == 'true':
+                writes.append(url)
+                shared.write_text(json.dumps(dict(sha=sha, statuses=[dict(context='automation-hub/private-ci', target_url=url, state='pending')], total_count=1)))
+                executions.append(url)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(contender, [first, other]))
+    assert len(executions) == len(writes) == 1 and executions == writes
+    pending_url = executions[0]
+    # Cancellation leaves pending; it cannot report success or be claimed by another run.
+    result = subprocess.check_output([sys.executable, str(helper), 'report', str(shared), sha, other if pending_url == first else first], text=True).strip()
+    assert result == 'false' and json.loads(shared.read_text())['statuses'][0]['state'] == 'pending'
+    retry_url = pending_url.rsplit('/attempts/', 1)[0] + '/attempts/2'
+    assert subprocess.check_output([sys.executable, str(helper), 'claim', str(shared), sha, retry_url], text=True).strip() == 'true'
+
     source = temp / 'fixture'
     source.mkdir()
     binaries = temp / 'bin'
@@ -109,9 +143,9 @@ with tempfile.TemporaryDirectory() as directory:
     publish('INFRASTRUCTURE_ERROR', 'PASSED')
     stage_evidence.write_text(json.dumps(dict(schemaVersion=1, target='repo-03',
                                                stages=[dict(name='lint', status='PASS')])))
-    publish('INFRASTRUCTURE_ERROR', 'PASSED')
+    publish('UNVERIFIED', 'PASSED')
 
-    # Warning phase: missing required stages are reported but never change the outcome.
+    # Enforce phase: missing required stages downgrade passing evidence.
     source_text = helper.read_text()
     namespace = {}
     exec(compile(source_text[:source_text.index('def status_gate')], 'bridge-evidence', 'exec'), namespace)
@@ -131,13 +165,13 @@ with tempfile.TemporaryDirectory() as directory:
         return text, out
 
     def expect_warning(alias, stage_map, expected, names):
-        text, out = warn_case(alias, stage_map, expected, expected)
-        assert f'required stages missing: {len(names)} ({", ".join(sorted(names))})' in text, text
+        text, out = warn_case(alias, stage_map, expected, 'UNVERIFIED')
+        assert f'Required stages missing: {len(names)} ({", ".join(sorted(names))})' in text, text
         assert f'required_missing_count={len(names)}\n' in out, out
 
     def expect_no_warning(alias, stage_map, runner_result='PASSED', expected='PASSED'):
         text, out = warn_case(alias, stage_map, runner_result, expected)
-        assert 'required stages missing' not in text and 'required_missing_count=0\n' in out, (text, out)
+        assert 'Required stages missing' not in text and 'required_missing_count=0\n' in out, (text, out)
 
     required = namespace['REQUIRED']
     expect_warning('repo-01', dict(lint='PASS', typecheck='SKIP', test='SKIP'), 'PASSED', ['check:ci'])
@@ -151,8 +185,12 @@ with tempfile.TemporaryDirectory() as directory:
     full06 = {name: 'PASS' for name in required['repo-06']}
     expect_warning('repo-06', {k: v for k, v in full06.items() if k != 'vault-health'}, 'PASSED', ['vault-health'])
     expect_warning('repo-06', dict(full06, **{'memory-health': 'SKIP'}), 'PASSED', ['memory-health'])
+    for alias, complete in [('repo-05', full05), ('repo-06', full06)]:
+        for missing_name in complete:
+            expect_warning(alias, {k: v for k, v in complete.items() if k != missing_name}, 'PASSED', [missing_name])
     # An UNVERIFIED run keeps its result and also shows the gap.
-    expect_warning('repo-01', dict(lint='SKIP'), 'UNVERIFIED', ['check:ci'])
+    text, out = warn_case('repo-01', dict(lint='SKIP'), 'UNVERIFIED', 'UNVERIFIED')
+    assert 'Required stages missing: 1 (check:ci)' in text
     # Stage evidence stays untouched: no gap leaks into the evidence schema.
     assert set(json.loads(stage_evidence.read_text())) == {'schemaVersion', 'target', 'stages'}
 
