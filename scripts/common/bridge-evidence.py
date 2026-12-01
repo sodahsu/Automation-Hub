@@ -14,9 +14,7 @@ stale-fact-audit hub-drift index-drift relation-health memory-health source-link
 claim-harvest source-backlog portable-ci-entrypoint check:ci lint typecheck test build
 """.split())
 SETUP = set("package-json package-lock package-manager install local-git-baseline python-deps".split())
-# Single source of required stages per alias (names only, public-safe). Only ENFORCED aliases gate
-# the outcome today; the rest are reported as a warning until the enforce phase (openspec
-# strengthen-bridge-eligibility).
+# Single source of required stages per alias (names only, public-safe).
 REQUIRED = {
     "repo-01": {"check:ci"},
     "repo-02": {"check:ci"},
@@ -26,7 +24,7 @@ REQUIRED = {
     "repo-06": set("""skill-sync health-unit-tests metadata-normalizer vault-health followup-radar hub-drift
         index-drift relation-health memory-health source-link-format""".split()),
 }
-ENFORCED = {"repo-03", "repo-04"}
+ENFORCED = set(REQUIRED)
 STATUSES = {"PASS", "FAIL", "ADVISORY", "SKIP", "UNVERIFIED"}
 
 
@@ -93,6 +91,8 @@ def publish(path):
         missing = sorted(REQUIRED[alias] - passed)
         if outcome == "PASSED" and verified and required <= passed and not failed and not unverified:
             result = "PASSED"
+        elif outcome == "PASSED" and verified and not required <= passed and not failed and not unverified:
+            result = "UNVERIFIED"
         elif outcome == "FAILED" and failed and not SETUP.intersection(failed) and not unverified:
             result = "FAILED"
         elif outcome == "UNVERIFIED" and not verified:
@@ -110,8 +110,7 @@ def publish(path):
             for stage in stages:
                 print(f"| {stage['name']} | {stage['status']} |", file=summary)
         if missing and result in {"PASSED", "UNVERIFIED"}:
-            print(f"\nWarning: required stages missing: {len(missing)} ({', '.join(missing)}). "
-                  "Warning phase only; the result is unchanged.", file=summary)
+            print(f"\nRequired stages missing: {len(missing)} ({', '.join(missing)}).", file=summary)
     with open(os.environ["GITHUB_OUTPUT"], "a") as outputs:
         print(f"ci_outcome={result}", file=outputs)
         print(f"required_missing_count={len(missing) if result in {'PASSED', 'UNVERIFIED'} else 0}", file=outputs)
