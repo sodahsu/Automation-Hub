@@ -230,10 +230,21 @@ case "$url" in
   */commits/"$FIXTURE_SHA"/statuses\?*)
     if [[ "${HIDE_CLAIM:-0}" == 0 ]]; then
       jq -s '.' "$CLAIM" > "$output"
+    elif [[ "${HIDE_CLAIM:-0}" =~ ^[0-9]+$ ]]; then
+      reads=0
+      [[ -f "$CLAIM_READS" ]] && reads="$(cat "$CLAIM_READS")"
+      ((reads += 1))
+      printf '%s' "$reads" > "$CLAIM_READS"
+      if (( reads > HIDE_CLAIM )); then jq -s '.' "$CLAIM" > "$output"; else printf '[]' > "$output"; fi
     else
       printf '[]' > "$output"
+    fi
+    if [[ "${INJECT_COMPETING:-0}" == 1 && -f "$CLAIM" ]]; then
+      jq '. + [{id:999,context:"automation-hub/private-ci-dispatch",state:"pending",target_url:"https://example.invalid/other"}]' "$output" > "$output.tmp"
+      mv "$output.tmp" "$output"
     fi ;;
   */statuses/"$FIXTURE_SHA")
+    rm -f "$CLAIM_READS"
     printf '%s\\n' "$payload" >> "$CLAIM_WRITES"
     if [[ "${REJECT_CLAIM:-0}" == 1 ]]; then printf 403; exit 0; fi
     jq -c --argjson id "$(wc -l < "$CLAIM_WRITES")" '. + {id: $id}' <<<"$payload" > "$output"
@@ -251,11 +262,12 @@ printf 200
     mock_curl.chmod(0o700)
     dispatches = temp / 'dispatches'
     claim = temp / 'claim.json'
+    claim_reads = temp / 'claim-reads'
     claim_writes = temp / 'claim-writes'
     detector_env = dict(env, PRIVATE_REPOS_JSON='{"repo-01":"example/fixture"}', PRIVATE_REPOS_READ_TOKEN='fixture',
                         STATUS_TOKEN='fixture', HUB_TOKEN='fixture', GITHUB_SERVER_URL='https://example.invalid',
                         GITHUB_REPOSITORY='example/hub', FIXTURE_SHA=sha, DISPATCHES=str(dispatches),
-                        CLAIM=str(claim), CLAIM_WRITES=str(claim_writes))
+                        CLAIM=str(claim), CLAIM_WRITES=str(claim_writes), CLAIM_READS=str(claim_reads))
 
     def sweep(expected_rc, statuses=(), count=0, **overrides):
         fixture = json.dumps(dict(sha=sha, statuses=list(statuses), total_count=count))
@@ -274,20 +286,26 @@ printf 200
     assert_counts(0, 0)
     sweep(1, REJECT_CLAIM='1')
     assert_counts(1, 0)
-    sweep(1, HIDE_CLAIM='1')
+    sweep(0, HIDE_CLAIM='2')
+    assert_counts(2, 1)
+    claim.unlink()
+    sweep(1, HIDE_CLAIM='99')
     sweep(0)
-    assert_counts(2, 0)
+    assert_counts(3, 1)
+    claim.unlink()
+    sweep(1, INJECT_COMPETING='1')
+    assert_counts(4, 1)
     claim.unlink()
     sweep(0)
     sweep(0)
     sweep(0, GITHUB_RUN_ID='124', GITHUB_RUN_ATTEMPT='1')
-    assert_counts(3, 1)
+    assert_counts(5, 2)
     sweep(1, STALE_COMBINED='1')
-    assert_counts(4, 1)
+    assert_counts(6, 2)
     claim.unlink()
     sweep(1, LOSE_DISPATCH_RESPONSE='1')
     sweep(0)
-    assert_counts(5, 2)
+    assert_counts(7, 3)
 
     # repo-06 participates in the same PR enumeration and exact-SHA claim path.
     detector_script_06 = 'set -Eeuo pipefail\naliases=(repo-06)\n' + detector_body[detector_body.index('pr_failures=0'):]

@@ -143,6 +143,35 @@ PR 模式 CI **MUST** 在開始時對指定的完整 head SHA 寫入 `pending`�
 - **AND** workflow **MUST** 在執行 adapter 前確認 checkout 的 HEAD 與輸入 SHA 完全相同
 - **AND** 公開摘要與 artifact **MUST NOT** 包含該 SHA 或 private repository 資料
 
+### Requirement: Detector reservation MUST 在派工前完成驗證
+
+PR detector **MUST** 在派發 bridge CI 前，驗證 POST 回傳的確切 pending reservation。只有完整 status 回應尚未包含競爭 claim 或實際 CI 結果時，才 **MAY** 對同一 reservation ID 做有界的寫後重讀；若出現競爭 status、回應不完整、API 失敗或重試耗盡，**MUST** 停止派工。Reservation 不代表 CI 證據，且 **MUST NOT** 授權其他 run。
+
+#### Scenario: Reservation 延遲顯示
+
+- **WHEN** reservation POST 成功，但完整 status 讀取尚未顯示 POST 回傳的 reservation ID
+- **THEN** detector **MAY** 在有界期間內重讀 status
+- **AND** 只有確認唯一的 reservation ID 後才 **MUST** 派工，且最多派工一次
+
+#### Scenario: 出現競爭 claim 或 CI status
+
+- **WHEN** status 讀取顯示不同的 reservation ID 或實際 CI status
+- **THEN** detector **MUST NOT** 派工
+
+#### Scenario: Reservation 持續不可見或 status 證據不完整
+
+- **WHEN** 有界重讀已耗盡、分頁資料不完整或 status 查詢失敗
+- **THEN** detector **MUST** fail closed 並停止派工
+
+#### Scenario: 遺留 reservation 需要復原
+
+- **WHEN** 維護者確認 detector run 已終止，且該完整 SHA 只有 `automation-hub/private-ci-dispatch` detector reservation
+- **AND** 找不到該 SHA 已啟動或已完成的 bridge run，且沒有 `automation-hub/private-ci` status
+- **THEN** 維護者 **MAY** 依 README 說明，使用相同 alias 與完整 PR head SHA 執行手動 bridge 復原
+- **AND** 若找到原始 bridge run，維護者 **MUST** 依既有規則對該 run 選 **Re-run all jobs**
+- **AND** 若原始 bridge run 結果已是 `PASS`，維護者 **MUST** 停止且 **MUST NOT** 再派工
+- **AND** 自動化 **MUST NOT** 搶回、取代該 reservation，或將其視為授權
+
 ### Requirement: Private repository 變更偵測 MUST 每 5 分鐘執行
 
 系統 **MUST** 每 5 分鐘喚醒 Public Automation-Hub 的 detector workflow，檢查六個 private repository aliases 的 push activity。喚醒來源為外部 scheduler 呼叫 detector 的 `workflow_dispatch`；外部 scheduler **MUST** 使用只具 Automation-Hub Actions read/write 權限的專用 token。標準 minutes **MUST** 為每 5 分鐘，即 `0,5,10,15,20,25,30,35,40,45,50,55`。
