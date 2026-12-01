@@ -1,0 +1,1 @@
+{"schemaVersion": 1, "target": "repo-05", "stages": [{"name": "unit-tests", "status": "PASS"}, {"name": "candidate-contract", "status": "PASS"}, {"name": "architecture-json", "status": "PASS"}, {"name": "architecture-doc", "status": "PASS"}, {"name": "openspec-strict", "status": "PASS"}]}

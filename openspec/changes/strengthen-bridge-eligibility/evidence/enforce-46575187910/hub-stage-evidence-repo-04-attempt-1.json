@@ -1,0 +1,1 @@
+{"schemaVersion": 1, "target": "repo-04", "stages": [{"name": "package-json", "status": "PASS"}, {"name": "package-manager", "status": "PASS"}, {"name": "install", "status": "PASS"}, {"name": "local-git-baseline", "status": "PASS"}, {"name": "portable-ci-entrypoint", "status": "PASS"}]}
