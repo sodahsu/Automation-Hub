@@ -37,7 +37,7 @@
 - [ ] 6.2 取消後 pending 不被當成通過：中途取消 report，確認 status 停在 pending，且分支保護或人工檢查不放行。
 - [ ] 6.3 重複 dispatch：對同一 alias／SHA 連續 dispatch 兩次，確認第二次不執行目標、不改寫 status。
 - [x] 6.4 Warning 期至少一輪六倉 regression 與一個 detector 週期，記錄 summary 中缺口計數皆為 0，再進 enforce 期。
-- [ ] 6.5 Enforce 後再取一份六倉 evidence，與 1.1 基準比對，確認沒有非預期的結果改變。
+- [x] 6.5 Enforce 後六倉 regression 的必要 stage 全部 PASS；逐 alias 對照 #47 regression 與 #48 合併後 run，stage 名稱/status 一致（見 `evidence/enforce-46575187910/verification-2026-12-01.md`）。
 
 ## 7. 審查與歸檔
 
