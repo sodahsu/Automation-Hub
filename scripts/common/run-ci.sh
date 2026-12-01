@@ -204,7 +204,13 @@ if [[ "$target_alias" == "repo-05" ]]; then
   run_stage "candidate-contract" "$PYTHON_BIN" scripts/check-candidates.py || { write_summary; exit "$overall_rc"; }
   run_stage "architecture-json" "$PYTHON_BIN" -m json.tool architecture/contract.json || { write_summary; exit "$overall_rc"; }
   run_stage "architecture-doc" test -s docs/CANDIDATE-CONTRACT.md || { write_summary; exit "$overall_rc"; }
-  run_stage "openspec-strict" npx --yes @fission-ai/openspec@1.8.0 validate --all --strict || { write_summary; exit "$overall_rc"; }
+  run_stage "openspec-strict" bash -c '
+    set -Eeuo pipefail
+    openspec_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/automation-hub-openspec.XXXXXX")"
+    trap '\''rm -rf "$openspec_dir"'\'' EXIT
+    npm install --prefix "$openspec_dir" --ignore-scripts --no-audit --no-fund @fission-ai/openspec@2.2.0
+    "$openspec_dir/node_modules/.bin/openspec" validate --all --strict
+  ' || { write_summary; exit "$overall_rc"; }
   write_summary
   exit "$overall_rc"
 fi

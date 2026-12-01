@@ -35,6 +35,10 @@ result, output = select_mode('repo-06', '')
 assert result.returncode == 0 and output == 'mode=default\n', (result, output)
 
 ci_steps = workflow['jobs']['ci']['steps']
+repo05_node_step = next(step for step in ci_steps if step.get('name') == 'Set up Node 22 runtime for repo-05 OpenSpec')
+assert repo05_node_step['if'] == "${{ matrix.target == 'repo-05' }}"
+assert repo05_node_step['with']['node-version'] == '22.23.5'
+assert "matrix.target != 'repo-05'" in next(step for step in ci_steps if step.get('name') == 'Set up Node 22 runtime')['if']
 clone_script = next(step['run'] for step in ci_steps if step.get('name') == 'Resolve and clone private target')
 assert 'git -C workspace fetch --depth=1 origin "${HEAD_SHA}"' in clone_script
 assert 'git -C workspace checkout --detach FETCH_HEAD' in clone_script

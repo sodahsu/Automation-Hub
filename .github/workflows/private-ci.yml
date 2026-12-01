@@ -279,11 +279,11 @@ jobs:
             echo "Private target checkout completed with read-only archive access."
           fi
 
-      - name: Set up Node 20 runtime for repo-05
+      - name: Set up Node 22 runtime for repo-05 OpenSpec
         if: ${{ matrix.target == 'repo-05' }}
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
-          node-version: '20.19.0'
+          node-version: '22.23.5'
           package-manager-cache: false
 
       - name: Set up Node 22 runtime
