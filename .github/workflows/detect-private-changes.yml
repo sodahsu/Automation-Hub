@@ -311,8 +311,8 @@ jobs:
                   claim_verified=1
                   break
                 fi
-                # Retry only a complete response where this claim is not visible yet.
-                # Any competing status, actual CI result, malformed/truncated response stays fail-closed.
+                # 只在完整回應尚未顯示此 claim 時重讀。
+                # 有競爭狀態、實際 CI 結果或回應不完整時，一律 fail closed。
                 if jq -e --arg context "${claim_context}" '
                   type == "array" and length < 100 and
                     ([.[] | select(.context == $context or .context == "automation-hub/private-ci")] | length == 0)

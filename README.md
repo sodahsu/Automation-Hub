@@ -140,7 +140,7 @@ private repo 自己的 Actions 停擺時（例如帳號付款問題），PR 仍�
 
 - 手動：在 **Run workflow** 選 `repo-01`～`repo-06`，並在 `sha` 填 PR head 的 40 碼 commit SHA。`sha` 只接受 `^[0-9a-f]{40}$`；格式錯誤會在任何網路請求前失敗。不接受分支名稱。repo-06 會沿用 default 模式的 sparse 清單，並確認 checkout HEAD 與輸入 SHA 完全一致。
 - 自動：detector 每輪列出 repo-01～06 的 open、非 Draft PR，逐 alias 合併重複的 head SHA；已有 `automation-hub/private-ci` status 的不再 dispatch。若 GitHub 尚未顯示 pending，偵測器可能重送請求，但 bridge 將同 alias／SHA 的整個 workflow 序列化，只有取得 pending claim 的 attempt 能執行檢查並回寫。同一 SHA 要重跑，請對原始 run 選 **Re-run all jobs**，不要建立新 dispatch 或只重跑失敗 job。
-- 遺留 reservation：若 detector 已結束但 `automation-hub/private-ci-dispatch` 仍是 pending，先由維護者確認該 detector run 不再執行，再以 **Private CI Bridge (read-only)** 手動選同一 alias，並輸入該 PR 的完整 head SHA。手動 bridge 會建立自己的 `automation-hub/private-ci` claim 並回報結果；detector reservation 不會授權任何 run，也不會被自動搶占。
+- 遺留 reservation 的手動復原：只有同時符合以下條件才進行：detector run 已終止；該完整 SHA 只有 `automation-hub/private-ci-dispatch` detector reservation，沒有其他 claim；找不到該 SHA 已啟動或已完成的 bridge run，且沒有 `automation-hub/private-ci` status。若找到原始 bridge run，依既有規則對該 run 選 **Re-run all jobs**；若其結果已是 PASS，就停止，不要再派工。符合復原條件後，使用 **Private CI Bridge (read-only)** 手動選同一 alias，並輸入該 PR 的完整 head SHA。detector reservation 不授權任何 run，也不會被自動搶占。
 - 結果：`automation-hub/private-ci` commit status 依序為 `pending` → `success`／`failure`／`error`，`target_url` 指向 Public run，description 只含清理過的 PASS／FAIL／SKIP 計數。
 - job 名稱為 `CI — <alias> · PR`，不會被 detector 當成 default branch 的結果；concurrency group 帶入 sha，不會卡住 main 的健康檢查。
 - Detector 的 step summary 只寫每個 alias 的 `PR RUN n / PR SKIP m` 計數，不寫 PR 編號、標題、分支或作者。

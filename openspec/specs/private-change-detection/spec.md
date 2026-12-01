@@ -143,31 +143,34 @@ PR 模式 CI **MUST** 在開始時對指定的完整 head SHA 寫入 `pending`�
 - **AND** workflow **MUST** 在執行 adapter 前確認 checkout 的 HEAD 與輸入 SHA 完全相同
 - **AND** 公開摘要與 artifact **MUST NOT** 包含該 SHA 或 private repository 資料
 
-### Requirement: Detector reservation MUST be verified before dispatch
+### Requirement: Detector reservation MUST 在派工前完成驗證
 
-PR detector **MUST** verify the exact pending reservation returned by its POST before dispatching bridge CI. It **MAY** perform a bounded read-after-write retry for that same reservation ID only when the complete status response contains no competing claim or actual CI result; any competing status, incomplete response, API failure, or exhausted retry **MUST** withhold dispatch. A reservation is not CI evidence and **MUST NOT** authorize a different run.
+PR detector **MUST** 在派發 bridge CI 前，驗證 POST 回傳的確切 pending reservation。只有完整 status 回應尚未包含競爭 claim 或實際 CI 結果時，才 **MAY** 對同一 reservation ID 做有界的寫後重讀；若出現競爭 status、回應不完整、API 失敗或重試耗盡，**MUST** 停止派工。Reservation 不代表 CI 證據，且 **MUST NOT** 授權其他 run。
 
-#### Scenario: Reservation visibility is delayed
+#### Scenario: Reservation 延遲顯示
 
-- **WHEN** the reservation POST succeeds but a complete status read does not yet show the returned reservation ID
-- **THEN** detector **MAY** retry reads for a bounded period
-- **AND** **MUST** dispatch at most once only after the unique reservation ID is verified
+- **WHEN** reservation POST 成功，但完整 status 讀取尚未顯示 POST 回傳的 reservation ID
+- **THEN** detector **MAY** 在有界期間內重讀 status
+- **AND** 只有確認唯一的 reservation ID 後才 **MUST** 派工，且最多派工一次
 
-#### Scenario: A competing claim or CI status appears
+#### Scenario: 出現競爭 claim 或 CI status
 
-- **WHEN** status reads show a different reservation ID or an actual CI status
-- **THEN** detector **MUST NOT** dispatch
+- **WHEN** status 讀取顯示不同的 reservation ID 或實際 CI status
+- **THEN** detector **MUST NOT** 派工
 
-#### Scenario: Reservation remains invisible or status evidence is incomplete
+#### Scenario: Reservation 持續不可見或 status 證據不完整
 
-- **WHEN** bounded reads are exhausted, pagination is incomplete, or status lookup fails
-- **THEN** detector **MUST** fail closed without dispatch
+- **WHEN** 有界重讀已耗盡、分頁資料不完整或 status 查詢失敗
+- **THEN** detector **MUST** fail closed 並停止派工
 
-#### Scenario: Orphaned reservation needs recovery
+#### Scenario: 遺留 reservation 需要復原
 
-- **WHEN** an operator confirms the detector run is no longer active but its reservation remains pending
-- **THEN** recovery **MUST** use the documented manual bridge workflow for the exact alias and full PR head SHA
-- **AND** automation **MUST NOT** reclaim, replace, or treat the orphaned reservation as authorization
+- **WHEN** 維護者確認 detector run 已終止，且該完整 SHA 只有 `automation-hub/private-ci-dispatch` detector reservation
+- **AND** 找不到該 SHA 已啟動或已完成的 bridge run，且沒有 `automation-hub/private-ci` status
+- **THEN** 維護者 **MAY** 依 README 說明，使用相同 alias 與完整 PR head SHA 執行手動 bridge 復原
+- **AND** 若找到原始 bridge run，維護者 **MUST** 依既有規則對該 run 選 **Re-run all jobs**
+- **AND** 若原始 bridge run 結果已是 `PASS`，維護者 **MUST** 停止且 **MUST NOT** 再派工
+- **AND** 自動化 **MUST NOT** 搶回、取代該 reservation，或將其視為授權
 
 ### Requirement: Private repository 變更偵測 MUST 每 5 分鐘執行
 
