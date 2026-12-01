@@ -294,15 +294,35 @@ jobs:
               fi
               rm -f "${claim_file}"
 
-              if ! status_code="$(curl --silent \
-                --output "${status_file}" --write-out "%{http_code}" \
-                --header "Accept: application/vnd.github+json" \
-                --header "Authorization: Bearer ${PRIVATE_REPOS_READ_TOKEN}" \
-                --header "X-GitHub-Api-Version: 2026-03-10" \
-                "https://api.github.com/repos/${private_repo}/commits/${head_sha}/statuses?per_page=100")" || [[ "${status_code}" != 200 ]] || ! jq -e --arg context "${claim_context}" --argjson id "${claim_id}" '
-                type == "array" and length < 100 and
-                  ([.[] | select(.context == $context or .context == "automation-hub/private-ci") | .id] == [$id])
-              ' "${status_file}" >/dev/null 2>&1; then
+              claim_verified=0
+              for claim_check in 1 2 3 4 5; do
+                if ! status_code="$(curl --silent \
+                  --output "${status_file}" --write-out "%{http_code}" \
+                  --header "Accept: application/vnd.github+json" \
+                  --header "Authorization: Bearer ${PRIVATE_REPOS_READ_TOKEN}" \
+                  --header "X-GitHub-Api-Version: 2026-03-10" \
+                  "https://api.github.com/repos/${private_repo}/commits/${head_sha}/statuses?per_page=100")" || [[ "${status_code}" != 200 ]]; then
+                  break
+                fi
+                if jq -e --arg context "${claim_context}" --argjson id "${claim_id}" '
+                  type == "array" and length < 100 and
+                    ([.[] | select(.context == $context or .context == "automation-hub/private-ci") | .id] == [$id])
+                ' "${status_file}" >/dev/null 2>&1; then
+                  claim_verified=1
+                  break
+                fi
+                # Retry only a complete response where this claim is not visible yet.
+                # Any competing status, actual CI result, malformed/truncated response stays fail-closed.
+                if jq -e --arg context "${claim_context}" '
+                  type == "array" and length < 100 and
+                    ([.[] | select(.context == $context or .context == "automation-hub/private-ci")] | length == 0)
+                ' "${status_file}" >/dev/null 2>&1; then
+                  [[ "${claim_check}" == 5 ]] || sleep 1
+                  continue
+                fi
+                break
+              done
+              if [[ "${claim_verified}" != 1 ]]; then
                 rm -f "${status_file}"
                 echo "::error title=PR dispatch claim unavailable::Exclusive reservation not verified for ${alias}; dispatch withheld."
                 alias_failed=1

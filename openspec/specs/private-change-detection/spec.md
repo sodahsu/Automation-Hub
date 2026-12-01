@@ -143,6 +143,32 @@ PR 模式 CI **MUST** 在開始時對指定的完整 head SHA 寫入 `pending`�
 - **AND** workflow **MUST** 在執行 adapter 前確認 checkout 的 HEAD 與輸入 SHA 完全相同
 - **AND** 公開摘要與 artifact **MUST NOT** 包含該 SHA 或 private repository 資料
 
+### Requirement: Detector reservation MUST be verified before dispatch
+
+PR detector **MUST** verify the exact pending reservation returned by its POST before dispatching bridge CI. It **MAY** perform a bounded read-after-write retry for that same reservation ID only when the complete status response contains no competing claim or actual CI result; any competing status, incomplete response, API failure, or exhausted retry **MUST** withhold dispatch. A reservation is not CI evidence and **MUST NOT** authorize a different run.
+
+#### Scenario: Reservation visibility is delayed
+
+- **WHEN** the reservation POST succeeds but a complete status read does not yet show the returned reservation ID
+- **THEN** detector **MAY** retry reads for a bounded period
+- **AND** **MUST** dispatch at most once only after the unique reservation ID is verified
+
+#### Scenario: A competing claim or CI status appears
+
+- **WHEN** status reads show a different reservation ID or an actual CI status
+- **THEN** detector **MUST NOT** dispatch
+
+#### Scenario: Reservation remains invisible or status evidence is incomplete
+
+- **WHEN** bounded reads are exhausted, pagination is incomplete, or status lookup fails
+- **THEN** detector **MUST** fail closed without dispatch
+
+#### Scenario: Orphaned reservation needs recovery
+
+- **WHEN** an operator confirms the detector run is no longer active but its reservation remains pending
+- **THEN** recovery **MUST** use the documented manual bridge workflow for the exact alias and full PR head SHA
+- **AND** automation **MUST NOT** reclaim, replace, or treat the orphaned reservation as authorization
+
 ### Requirement: Private repository 變更偵測 MUST 每 5 分鐘執行
 
 系統 **MUST** 每 5 分鐘喚醒 Public Automation-Hub 的 detector workflow，檢查六個 private repository aliases 的 push activity。喚醒來源為外部 scheduler 呼叫 detector 的 `workflow_dispatch`；外部 scheduler **MUST** 使用只具 Automation-Hub Actions read/write 權限的專用 token。標準 minutes **MUST** 為每 5 分鐘，即 `0,5,10,15,20,25,30,35,40,45,50,55`。
