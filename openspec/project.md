@@ -53,15 +53,14 @@
 - CI 使用 Node `22.23.5` 與 OpenSpec `2.2.0`，並記錄實際 checkout SHA、Node 及 CLI 版本。
 - 在 Hub 根目錄執行下列指令，可用相同版本重現 CI 的 strict JSON 驗證並記錄本機 SHA。
 
-```sh
-npx --yes --package=node@22.23.5 -- sh -ec '
-  git rev-parse HEAD
-  node --version
-  npx --yes --package=@fission-ai/openspec@2.2.0 -- sh -ec "
-    openspec --version
-    openspec validate --all --strict --json
-  "
-'
+```bash
+git rev-parse HEAD
+node --version
+openspec_dir="$(mktemp -d)"
+trap 'rm -rf "$openspec_dir"' EXIT
+npm install --prefix "$openspec_dir" --ignore-scripts --no-audit --no-fund @fission-ai/openspec@2.2.0
+"$openspec_dir/node_modules/.bin/openspec" --version
+"$openspec_dir/node_modules/.bin/openspec" validate --all --strict --json
 ```
 
 - 驗證 workflow 只需要 `contents: read`，不持有 private repository credential。
