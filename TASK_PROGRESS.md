@@ -7,6 +7,7 @@
 
 ## Resume Here
 
+- `task/34-enforce-eligibility`：PR #47 已合併；6.5 六倉 regression 證據已由 PR #49 收入 main，7.1 獨立 review 已採納，見 `openspec/changes/strengthen-bridge-eligibility/evidence/independent-review-7-1.md`。6.1／6.2／6.3 尚未驗證，change 維持 active、不歸檔。
 - 目前 owner：Automation-Hub 的 public CI / private-repo orchestration。
 - ACTIVE：0。
 - WAITING-HUMAN：`claude-0700-minimal-wake`（見下方「進行中：claude-0700-minimal-wake」）。`claude-window-trigger` 已於 2026-10-23 撤銷（dropped）並歸檔，workflow 與文件已刪除；`align-external-scheduler-to-15m` 已於 2026-10-23 被 `detector-cadence-5m` 取代並歸檔。
