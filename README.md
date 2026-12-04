@@ -140,7 +140,13 @@ private repo 自己的 Actions 停擺時（例如帳號付款問題），PR 仍�
 
 - 手動：在 **Run workflow** 選 `repo-01`～`repo-06`，並在 `sha` 填 PR head 的 40 碼 commit SHA。`sha` 只接受 `^[0-9a-f]{40}$`；格式錯誤會在任何網路請求前失敗。不接受分支名稱。repo-06 會沿用 default 模式的 sparse 清單，並確認 checkout HEAD 與輸入 SHA 完全一致。
 - 自動：detector 每輪列出 repo-01～06 的 open、非 Draft PR，逐 alias 合併重複的 head SHA；已有 `automation-hub/private-ci` status 的不再 dispatch。若 GitHub 尚未顯示 pending，偵測器可能重送請求，但 bridge 將同 alias／SHA 的整個 workflow 序列化，只有取得 pending claim 的 attempt 能執行檢查並回寫。同一 SHA 要重跑，請對原始 run 選 **Re-run all jobs**，不要建立新 dispatch 或只重跑失敗 job。
-- 遺留 reservation 的手動復原：只有同時符合以下條件才進行：detector run 已終止；該完整 SHA 只有 `automation-hub/private-ci-dispatch` detector reservation，沒有其他 claim；找不到該 SHA 已啟動或已完成的 bridge run，且沒有 `automation-hub/private-ci` status。若找到原始 bridge run，依既有規則對該 run 選 **Re-run all jobs**；若其結果已是 PASS，就停止，不要再派工。符合復原條件後，使用 **Private CI Bridge (read-only)** 手動選同一 alias，並輸入該 PR 的完整 head SHA。detector reservation 不授權任何 run，也不會被自動搶占。
+- Pending 查閱與人工復原：兩種 pending status 的 `target_url` 都連到原 run；`automation-hub/private-ci-dispatch` reservation 連到 detector run，`automation-hub/private-ci` pending 連到 bridge attempt。遇到 pending 時，先在維護者自己的環境唯讀查詢該完整 SHA 的狀態歷史與年齡；以下只輸出 context、建立時間、分鐘數及 run URL，供私有環境查閱，不要貼到公開 log、PR 或 issue：
+
+  ```sh
+  gh api -X GET "repos/$REPO/commits/$SHA/statuses" --paginate --jq '.[] | [.context, .created_at, ((now - (.created_at | fromdateiso8601) | floor / 60 | floor)), .target_url] | @tsv'
+  ```
+
+  分頁必須完整；以每筆 status 的 `created_at` 到現在的秒數除以 60 並向下取整，作為該筆狀態年齡（分鐘）。只剩 reservation 時，只有在確認原 detector run 已終止、該 SHA 狀態歷史完整、沒有競爭 claim，且查無該 SHA queued／running／completed 的 bridge run 後，才可依規格人工派工：`gh workflow run private-ci.yml -R sodahsu/Automation-Hub --ref main -f target="$ALIAS" -f sha="$SHA"`。指令只在維護者自己的環境執行，`$SHA` 必須是完整 SHA；reservation 本身不授權派工，也不會被自動搶占。若已有原 bridge run，檢查該 run 結果，需要時在原 run 選 **Re-run all jobs**；若原 run 已 PASS，立即停止且不得再派工。若分頁／狀態歷史不完整、原 run 無法確認，或查詢證據不足，停在查原 run，不進入手動派工。
 - 結果：`automation-hub/private-ci` commit status 依序為 `pending` → `success`／`failure`／`error`，`target_url` 指向 Public run，description 只含清理過的 PASS／FAIL／SKIP 計數。
 - job 名稱為 `CI — <alias> · PR`，不會被 detector 當成 default branch 的結果；concurrency group 帶入 sha，不會卡住 main 的健康檢查。
 - Detector 的 step summary 只寫每個 alias 的 `PR RUN n / PR SKIP m` 計數，不寫 PR 編號、標題、分支或作者。
