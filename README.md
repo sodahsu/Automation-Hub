@@ -270,6 +270,21 @@ Public summary 只包含：
 - PASS / FAIL / SKIP
 - 失敗 stage 的 exit code
 
+`INFRASTRUCTURE_ERROR` 的診斷可顯示 `CLIENT_PREFLIGHT_NONZERO`（portable 入口回傳非零）、`RUNNER_FAILURE`（已確認 Hub 備料或 checkout 失敗）或 `UNDETERMINED`（無法確認成因）。exit code 不能辨識是哪個子檢查失敗；診斷不改變 CI 結論。
+
+要在本機重現單一 PR commit，可在已授權存取的私有環境執行以下合成範例，將變數換成自己的資料。這會建立沒有遠端及 base 歷史的本機基準；依目標鎖檔備料後，執行 registry 所指定的 portable 入口，完整輸出只留在本機。
+
+```bash
+source_repo=/path/to/local/checkout
+head_commit=<完整的目標 commit>
+workdir="$(mktemp -d)"
+git -C "$source_repo" archive "$head_commit" | tar -x -C "$workdir"
+git -C "$workdir" init -q
+git -C "$workdir" -c user.name=local -c user.email=local@example.invalid add -A
+git -C "$workdir" -c user.name=local -c user.email=local@example.invalid commit -qm baseline
+cd "$workdir" && npm ci && bash -c '<registry 的 portableCiEntrypoint>'
+```
+
 `private-ci.yml` 另會上傳 `hub-stage-evidence-<alias>-attempt-<run_attempt>` artifact，內容只有 `stage-evidence.json`：schema version、public-safe alias、stage 名稱與 `PASS`／`FAIL`／`ADVISORY`／`SKIP` 狀態。失敗原因、private source、命令輸出、環境資料與 repository mapping 都不會寫入此檔；artifact 保留 30 天。禁止上傳 private source artifact；這是唯一允許的去敏 stage evidence artifact。
 
 ## GitHub Actions command-file 隔離

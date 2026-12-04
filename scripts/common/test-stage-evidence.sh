@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 runner="$root/scripts/common/run-ci.sh"
-real_python3="$(command -v python3)"
+real_python3="$(command -v python3.13 || command -v python3)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -51,6 +51,17 @@ assert_json "$evidence" repo-03 UNVERIFIED
 ! grep -q 'exit 7' "$evidence" || { echo "failure reason leaked into JSON" >&2; exit 1; }
 grep -q 'UNVERIFIED (exit 7)' "$summary"
 
+# The optional diagnostic channel must not change a byte of v1 evidence.
+baseline="$tmp/baseline.json"
+cp "$evidence" "$baseline"
+printf '%s\n' '{"schemaVersion":1,"target":"repo-03","stages":[{"name":"package-json","status":"PASS"},{"name":"package-lock","status":"PASS"},{"name":"install","status":"PASS"},{"name":"check:ci","status":"UNVERIFIED"}]}' > "$tmp/v1-fixture.json"
+cmp "$tmp/v1-fixture.json" "$baseline"
+rc=0
+PATH="$tmp/bin:$PATH" CHECK_CI_RC=7 bash "$runner" "$tmp/repo-03" "$tmp/diagnostic.md" repo-03 "$evidence" "$tmp/result" "$tmp/diagnostic.json" >/dev/null 2>&1 || rc=$?
+[[ "$rc" == 7 ]]
+cmp "$baseline" "$evidence"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d == {"classification":"UNDETERMINED","stage":"check:ci","exitCode":7}' "$tmp/diagnostic.json"
+
 mkdir -p "$tmp/repo-06" "$tmp/python-bin"
 cat > "$tmp/python-bin/python3" <<'SH'
 #!/usr/bin/env bash
@@ -60,7 +71,7 @@ exit 0
 SH
 chmod +x "$tmp/python-bin/python3"
 evidence="$tmp/repo-06/stage-evidence.json"
-REAL_PYTHON3="$real_python3" PATH="$tmp/python-bin:$PATH" bash "$runner" "$tmp/repo-06" "$tmp/repo-06.md" repo-06 "$evidence" >/dev/null 2>&1
+REAL_PYTHON3="$real_python3" PYTHON_BIN="$tmp/python-bin/python3" PATH="$tmp/python-bin:$PATH" bash "$runner" "$tmp/repo-06" "$tmp/repo-06.md" repo-06 "$evidence" >/dev/null 2>&1
 assert_json "$evidence" repo-06 ADVISORY
 "$real_python3" - "$evidence" <<'PY'
 import json
@@ -103,6 +114,14 @@ evidence="$tmp/invalid-name/stage-evidence.json"
 mkdir -p "$tmp/repo-04/architecture"
 printf '%s\n' '{"name":"stage-evidence-test","version":"1.0.0","scripts":{}}' > "$tmp/repo-04/package.json"
 printf '%s\n' '{"name":"stage-evidence-test","version":"1.0.0","lockfileVersion":3,"packages":{"":{"name":"stage-evidence-test","version":"1.0.0"}}}' > "$tmp/repo-04/package-lock.json"
+printf '%s\n' '{"repositories":[{"repository":"owner/project","portableCiEntrypoint":"true"}]}' > "$tmp/repo-04/architecture/repos.json"
+for code in 1 126 127; do
+  printf '{"repositories":[{"repository":"owner/project","portableCiEntrypoint":"exit %s"}]}\n' "$code" > "$tmp/repo-04/architecture/repos.json"
+  rc=0
+  PATH="$tmp/bin:$PATH" PRIVATE_REPOSITORY=owner/project RUNNER_TEMP="$tmp" bash "$runner" "$tmp/repo-04" "$tmp/portable.md" repo-04 "$evidence" "$tmp/result" "$tmp/diagnostic.json" >/dev/null 2>&1 || rc=$?
+  [[ "$rc" == "$code" ]]
+  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); code=int(sys.argv[2]); assert d == {"classification":"CLIENT_PREFLIGHT_NONZERO" if code == 1 else "UNDETERMINED", "stage":"portable-ci-entrypoint", "exitCode":code}' "$tmp/diagnostic.json" "$code"
+done
 printf '%s\n' '{"repositories":[{"repository":"owner/project","portableCiEntrypoint":"true"}]}' > "$tmp/repo-04/architecture/repos.json"
 mutated="$(sed 's/portable-ci-entrypoint/portable.ci.entrypoint/g' "$runner")"
 rc=0
