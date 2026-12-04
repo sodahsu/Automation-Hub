@@ -28,6 +28,20 @@ ENFORCED = set(REQUIRED)
 STATUSES = {"PASS", "FAIL", "ADVISORY", "SKIP", "UNVERIFIED"}
 
 
+def read_diagnostic(path):
+    if path.stat().st_size > 512:
+        raise ValueError
+    data = json.loads(path.read_text())
+    if (not isinstance(data, dict) or set(data) != {"classification", "stage", "exitCode"}
+            or data["classification"] not in {"CLIENT_PREFLIGHT_NONZERO", "UNDETERMINED"}
+            or data["stage"] not in STAGES or type(data["exitCode"]) is not int
+            or not 0 <= data["exitCode"] <= 255):
+        raise ValueError
+    if data["classification"] == "CLIENT_PREFLIGHT_NONZERO" and (data["stage"] != "portable-ci-entrypoint" or not 0 < data["exitCode"] < 126):
+        raise ValueError
+    return data
+
+
 def status_gate(path, sha, url, phase):
     data = json.loads(path.read_text())
     if data["sha"] != sha or not isinstance(data["statuses"], list):
@@ -111,6 +125,15 @@ def publish(path):
                 print(f"| {stage['name']} | {stage['status']} |", file=summary)
         if missing and result in {"PASSED", "UNVERIFIED"}:
             print(f"\nRequired stages missing: {len(missing)} ({', '.join(missing)}).", file=summary)
+        if result == "INFRASTRUCTURE_ERROR":
+            if os.environ.get("HUB_SETUP_FAILED") == "true":
+                print("\nDiagnosis: RUNNER_FAILURE", file=summary)
+            elif os.environ.get("DIAGNOSTIC_FILE"):
+                try:
+                    diagnostic = read_diagnostic(Path(os.environ["DIAGNOSTIC_FILE"]))
+                    print(f"\nDiagnosis: {diagnostic['classification']} · {diagnostic['stage']} · exit {diagnostic['exitCode']}", file=summary)
+                except (OSError, ValueError, TypeError, KeyError):
+                    pass
     with open(os.environ["GITHUB_OUTPUT"], "a") as outputs:
         print(f"ci_outcome={result}", file=outputs)
         print(f"required_missing_count={len(missing) if result in {'PASSED', 'UNVERIFIED'} else 0}", file=outputs)

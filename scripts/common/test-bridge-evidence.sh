@@ -145,6 +145,31 @@ with tempfile.TemporaryDirectory() as directory:
                                                stages=[dict(name='lint', status='PASS')])))
     publish('UNVERIFIED', 'PASSED')
 
+    diagnostic = temp / 'diagnostic.json'
+    def diagnostic_case(payload, expected, setup_failure='false'):
+        stage_evidence.write_text(json.dumps(dict(schemaVersion=1, target='repo-03', stages=[dict(name='install', status='UNVERIFIED')])))
+        summary.write_text('')
+        output.write_text('')
+        diagnostic.unlink(missing_ok=True)
+        if payload is not None:
+            diagnostic.write_text(payload)
+        subprocess.run([sys.executable, str(helper), 'publish', str(stage_evidence)],
+                       env=dict(env, RUNNER_OUTCOME='INFRASTRUCTURE_ERROR', DIAGNOSTIC_FILE=str(diagnostic), HUB_SETUP_FAILED=setup_failure), check=True)
+        text = summary.read_text()
+        assert (expected in text) if expected else ('Diagnosis:' not in text), text
+        assert marker not in text and 'ci_outcome=INFRASTRUCTURE_ERROR' in output.read_text()
+    valid = lambda cls, stage, code: json.dumps(dict(classification=cls, stage=stage, exitCode=code))
+    diagnostic_case(valid('CLIENT_PREFLIGHT_NONZERO', 'portable-ci-entrypoint', 1), 'CLIENT_PREFLIGHT_NONZERO · portable-ci-entrypoint · exit 1')
+    diagnostic_case(None, 'RUNNER_FAILURE', 'true')
+    diagnostic_case(valid('UNDETERMINED', 'portable-ci-entrypoint', 127), 'UNDETERMINED')
+    for payload in [None, '{', valid('CLIENT_PREFLIGHT_NONZERO', 'portable-ci-entrypoint', 256),
+                    valid('CLIENT_PREFLIGHT_NONZERO', 'portable-ci-entrypoint', -1),
+                    valid('CLIENT_PREFLIGHT_NONZERO', 'portable-ci-entrypoint', '1'),
+                    valid('CLIENT_PREFLIGHT_NONZERO', '../path', 1),
+                    valid('CLIENT_PREFLIGHT_NONZERO', 'portable-ci-entrypoint\n' + marker, 1),
+                    valid(marker, 'portable-ci-entrypoint', 1)]:
+        diagnostic_case(payload, None)
+
     # Enforce phase: missing required stages downgrade passing evidence.
     source_text = helper.read_text()
     namespace = {}

@@ -6,6 +6,7 @@ summary_file="${2:-${RUNNER_TEMP:-/tmp}/automation-hub-ci-summary.md}"
 target_alias="${3:-}"
 evidence_file="${4:-}"
 result_file="${5:-}"
+diagnostic_file="${6:-}"
 
 if [[ ! -d "$workspace" ]]; then
   echo "::error title=CI preflight failed::Private workspace was not created."
@@ -153,6 +154,13 @@ run_stage() {
     return 0
   else
     local rc=$?
+    if [[ -n "$diagnostic_file" ]]; then
+      local classification="UNDETERMINED"
+      if [[ "$target_alias" == "repo-04" && "$stage" == "portable-ci-entrypoint" ]] && (( rc > 0 && rc < 126 )); then
+        classification="CLIENT_PREFLIGHT_NONZERO"
+      fi
+      printf '{"classification":"%s","stage":"%s","exitCode":%s}\n' "$classification" "$stage" "$rc" > "$diagnostic_file" || true
+    fi
     add_row "$stage" "UNVERIFIED (exit ${rc})"
     result="INFRASTRUCTURE_ERROR"
     echo "::error title=Private CI stage unverified::${stage} returned exit code ${rc} without assertion evidence. Private command output was intentionally withheld from this public log."
