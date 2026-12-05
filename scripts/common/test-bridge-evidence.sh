@@ -175,6 +175,25 @@ with tempfile.TemporaryDirectory() as directory:
                     valid(marker, 'portable-ci-entrypoint', 1)]:
         diagnostic_case(payload, None)
 
+    # Preflight log input is fixed to RUNNER_TEMP/preflight.log and rejects path escapes.
+    outside = temp.parent / (temp.name + '-preflight-outside.log')
+    outside.write_text('[1/1] FAIL Outside 1s; running: none\n', encoding='utf-8')
+    preflight = temp / 'automation-hub-portable-ci-entrypoint.log'
+    preflight.write_text('[1/1] FAIL Inside 1s; running: none\n', encoding='utf-8')
+    def extract(path):
+        result = subprocess.run([sys.executable, str(helper), 'extract-preflight', str(path)],
+                                env=dict(os.environ, RUNNER_TEMP=str(temp)), capture_output=True,
+                                text=True, check=True)
+        return json.loads(result.stdout)
+    empty = {'failedStages': [], 'counts': None}
+    assert extract(preflight) == {'failedStages': ['Inside'], 'counts': None}
+    assert extract(temp.parent / temp.name / '..' / outside.name) == empty
+    assert extract(outside) == empty
+    preflight.unlink()
+    preflight.symlink_to(outside)
+    assert extract(preflight) == empty
+    outside.unlink()
+
     # A validated portable preflight failure is a test failure and is included only as safe labels/counts.
     repo04_evidence = temp / 'stage-evidence' / 'stage-evidence.json'
     repo04_evidence.write_text(json.dumps(dict(schemaVersion=1, target='repo-04', stages=[
@@ -200,6 +219,8 @@ with tempfile.TemporaryDirectory() as directory:
     source_text = helper.read_text()
     namespace = {}
     exec(compile(source_text[:source_text.index('def status_gate')], 'bridge-evidence', 'exec'), namespace)
+    exec(compile(source_text[source_text.index('def runner_file'):source_text.index('def read_diagnostic')],
+                 'bridge-evidence', 'exec'), namespace)
     from unittest.mock import patch
 
     runner_file = namespace['runner_file']

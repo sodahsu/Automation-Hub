@@ -154,6 +154,7 @@ assert data["preflight"]["failedStages"] == ["Content-flow contracts (check:ci)"
 PY
 "$real_python3" - "$root" "$tmp" <<'PY'
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -170,10 +171,10 @@ for offset in range(0, len(labels), 5):
              f"{'none' if index % 2 == 0 else 'other workers: lint, test'}"
              for index, label in enumerate(expected)]
     lines.append(f"Preflight: pass=0 warn=0 fail={len(expected)} skip=0")
-    log = temp / "preflight.log"
+    log = temp / "automation-hub-portable-ci-entrypoint.log"
     log.write_text("\n".join(lines) + "\n", encoding="utf-8")
     result = subprocess.run([sys.executable, str(root / "scripts/common/bridge-evidence.py"),
-                             "extract-preflight", str(log)], capture_output=True, text=True, check=True)
+                             "extract-preflight", str(log)], env=dict(os.environ, RUNNER_TEMP=str(temp)), capture_output=True, text=True, check=True)
     actual = json.loads(result.stdout)
     assert actual == {"failedStages": expected,
                       "counts": {"pass": 0, "warn": 0, "fail": len(expected), "skip": 0}}, actual
@@ -185,7 +186,7 @@ log.write_text("[1/2] FAIL Integration ../etc 1s; running: none\n"
                "[1/2] FAIL Bad\nname 4s; running: none\n"
                "[1/2] FAIL Ansi\x1b[31mLabel 5s; running: none\n", encoding="utf-8")
 result = subprocess.run([sys.executable, str(root / "scripts/common/bridge-evidence.py"),
-                         "extract-preflight", str(log)], capture_output=True, text=True, check=True)
+                         "extract-preflight", str(log)], env=dict(os.environ, RUNNER_TEMP=str(temp)), capture_output=True, text=True, check=True)
 actual = json.loads(result.stdout)
 assert actual == {"failedStages": ["Integration ../etc"], "counts": None}, actual
 PY

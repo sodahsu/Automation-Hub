@@ -38,7 +38,8 @@ def extract_preflight(path):
     failures = []
     counts = None
     try:
-        with open(path, encoding="utf-8", errors="strict") as log:
+        validated_path = runner_file(path, expected=Path("automation-hub-portable-ci-entrypoint.log"))
+        with validated_path.open(encoding="utf-8", errors="strict") as log:
             lines = [line.rstrip("\r\n") for line in log]
             for index, line in enumerate(lines):
                 match = PREFLIGHT_FAILURE.fullmatch(line)
@@ -51,7 +52,7 @@ def extract_preflight(path):
                 match = PREFLIGHT_SUMMARY.fullmatch(line)
                 if match:
                     counts = {key: int(value) for key, value in zip(("pass", "warn", "fail", "skip"), match.groups())}
-    except (OSError, UnicodeError):
+    except (OSError, UnicodeError, ValueError):
         return {"failedStages": [], "counts": None}
     return {"failedStages": failures, "counts": counts}
 
