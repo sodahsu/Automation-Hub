@@ -297,6 +297,15 @@ jobs:
           node-version: '22'
           package-manager-cache: false
 
+      - name: Install lsof for repository-native CI
+        run: |
+          set -Eeuo pipefail
+
+          if ! command -v lsof >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends lsof
+          fi
+
       - name: Run sanitized repository-native CI
         id: private_ci
         continue-on-error: true
