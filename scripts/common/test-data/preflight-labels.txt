@@ -1,0 +1,116 @@
+Agent roster audit
+agy model resolver
+AI config audit
+Alt config home dotfiles distribution
+Alt config homes derived from ai-accounts.json
+Antigravity Swarm routing contract
+Architecture and memory drift
+Architecture contract
+Atomic link or copy
+Base branch direct-commit guard
+Brain server npm tests
+Branch memory sync boundaries
+CI action integrity
+CJK varname boundary
+CJK varname unit tests
+Claude capture drift
+Claude hook repo resolution paths
+Claude picker Artifact compatibility
+Claude sync health clean HOME
+Claude sync health drift
+cli-run empty-output guard
+Codex global instructions link
+codex-run completion marker (-R)
+codex-run login shell default
+codex-run Orca CODEX_HOME drift
+Codex/Claude safety-guard content parity
+Collab worker routing behavioral tests
+Config removal safety tests
+Content sync safety tests
+Content-flow contracts (check:ci)
+Content-flow contracts (npm prerequisite)
+Cross-repo file parity
+dada-note unit tests
+Distribution source eligibility
+Exec fallback tests
+Fact ownership audit
+Fact ownership unit tests
+feature-delivery spec hash
+feature-worktree-flow git behavior drill
+Frontmatter YAML batch
+gemini-review false-success guard
+Generated memory drift
+Global mirrors linked-worktree guard
+Governance anti-degradation
+Hooks merge bash-side wiring
+Hooks merge granularity tests
+Hub CI kick hook
+Judgment queue memory index tests
+Lab style-library sync
+Local CI status writer tests
+Memory bucket whitelist boundary
+Memory compact output
+Memory derive-pr
+Memory distribute skip
+Memory flow orchestration
+Memory index size
+Memory index size guard tests
+Memory layer diff tests
+Memory shared distribution
+Memory sync deletion detection
+Memory sync fast path
+memory-auto-sync hook
+OpenSpec active changes
+OpenSpec archive backlog
+OpenSpec CLI
+OpenSpec CLI version
+OpenSpec specs
+OpenSpec tier check
+OpenSpec tier check tests
+Orca single-writer worktree guard
+Orca verified worker launch safety
+Orca worker reply verification
+Orca worker watchdog
+Pitfall audit
+Platform parity tests
+Post-commit sync filter
+Post-merge workspace GC hook tests
+Pre-commit memory staging
+Preflight parallel regression
+Preflight selection tests
+Preflight timer regression
+prepare-commit-msg timeout
+Print-ready export tests
+Progress truth (local)
+Publish contract
+Python syntax
+Review artifact validator tests
+Run-state schema
+Runtime config syntax
+Safety guard hook tests
+Safety guard rule tests
+Secret scan (tracked files)
+Semgrep security scan
+Settings merge write correctness
+Shared path audit
+Shell syntax
+ShellCheck
+Skill audit
+Skill context audit
+Skill reference integrity
+Skill registry drift
+Skill routing matrix
+Skill runner integration
+Skill sync state
+Sourced libs set no shell options
+Stash drop integration tests
+Symlink distribute idempotency
+Sync entrypoint profiles
+Sync health
+Tri-AI compatibility unit tests
+Tri-AI skill compatibility
+Unit and contract tests in scripts/test
+User-tier global hook ensure
+Vault-to-memoria safety tests
+Workspace root project tier main-worktree guard
+Writing delivery safety tests

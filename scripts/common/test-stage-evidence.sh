@@ -139,23 +139,55 @@ if code == 1:
 assert data == expected, data
 PY
 done
-cat > "$tmp/preflight.log" <<'LOG'
-[2/6] FAIL package manager
-Preflight: pass=1 warn=0 fail=1 skip=2
-[3/6] FAIL ../private/token
-[4/6] FAIL ghp_12345678901234567890
-[5/6] FAIL bad
-stage
-LOG
-printf '[6/6] FAIL bad\\033[31mstage\\033[0m\n' >> "$tmp/preflight.log"
-"$real_python3" "$root/scripts/common/bridge-evidence.py" extract-preflight "$tmp/preflight.log" > "$tmp/preflight.json"
-"$real_python3" - "$tmp/preflight.json" <<'PY'
+cat > "$tmp/repo-04/architecture/repos.json" <<'JSON'
+{"repositories":[{"repository":"owner/project","portableCiEntrypoint":"printf '%s\\n' '[1/2] FAIL Content-flow contracts (check:ci) 34s; running: none' >&2; exit 1"}]}
+JSON
+rc=0
+PATH="$tmp/bin:$PATH" PRIVATE_REPOSITORY=owner/project RUNNER_TEMP="$tmp" bash "$runner" "$tmp/repo-04" "$tmp/portable-stderr.md" repo-04 "$evidence" "$tmp/result" "$tmp/diagnostic.json" >/dev/null 2>&1 || rc=$?
+[[ "$rc" == 1 && "$(cat "$tmp/result")" == "FAILED" ]]
+"$real_python3" - "$tmp/diagnostic.json" <<'PY'
 import json
 import sys
 with open(sys.argv[1], encoding="utf-8") as f:
     data = json.load(f)
-assert data == {"failedStages": ["package manager"],
-                "counts": {"pass": 1, "warn": 0, "fail": 1, "skip": 2}}, data
+assert data["preflight"]["failedStages"] == ["Content-flow contracts (check:ci)"], data
+PY
+"$real_python3" - "$root" "$tmp" <<'PY'
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+root, temp = map(Path, sys.argv[1:])
+labels_path = root / "scripts/common/test-data/preflight-labels.txt"
+with labels_path.open(encoding="utf-8") as f:
+    labels = f.read().splitlines()
+assert labels and all(labels)
+for offset in range(0, len(labels), 5):
+    expected = labels[offset:offset + 5]
+    total = len(labels)
+    lines = [f"[{offset + index + 1}/{total}] FAIL {label} 34s; running: "
+             f"{'none' if index % 2 == 0 else 'other workers: lint, test'}"
+             for index, label in enumerate(expected)]
+    lines.append(f"Preflight: pass=0 warn=0 fail={len(expected)} skip=0")
+    log = temp / "preflight.log"
+    log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    result = subprocess.run([sys.executable, str(root / "scripts/common/bridge-evidence.py"),
+                             "extract-preflight", str(log)], capture_output=True, text=True, check=True)
+    actual = json.loads(result.stdout)
+    assert actual == {"failedStages": expected,
+                      "counts": {"pass": 0, "warn": 0, "fail": len(expected), "skip": 0}}, actual
+
+# Path-like text is only a display label; it is never opened or joined as a path.
+log.write_text("[1/2] FAIL Integration ../etc 1s; running: none\n"
+               "[2/2] FAIL ../../etc 2s; running: none\n"
+               "[1/2] FAIL ghp_123456789012345678901234 3s; running: none\n"
+               "[1/2] FAIL Bad\nname 4s; running: none\n"
+               "[1/2] FAIL Ansi\x1b[31mLabel 5s; running: none\n", encoding="utf-8")
+result = subprocess.run([sys.executable, str(root / "scripts/common/bridge-evidence.py"),
+                         "extract-preflight", str(log)], capture_output=True, text=True, check=True)
+actual = json.loads(result.stdout)
+assert actual == {"failedStages": ["Integration ../etc"], "counts": None}, actual
 PY
 printf '%s\n' '{"repositories":[{"repository":"owner/project","portableCiEntrypoint":"true"}]}' > "$tmp/repo-04/architecture/repos.json"
 mutated="$(sed 's/portable-ci-entrypoint/portable.ci.entrypoint/g' "$runner")"

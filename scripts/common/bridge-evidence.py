@@ -26,8 +26,11 @@ REQUIRED = {
 }
 ENFORCED = set(REQUIRED)
 STATUSES = {"PASS", "FAIL", "ADVISORY", "SKIP", "UNVERIFIED"}
-PREFLIGHT_STAGE = re.compile(r"[A-Za-z][A-Za-z0-9 -]{0,79}\Z")
-PREFLIGHT_FAILURE = re.compile(r"\[[0-9]{1,3}/[0-9]{1,3}\] FAIL ([A-Za-z][A-Za-z0-9 -]{0,79})\Z")
+PREFLIGHT_STAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._()/:+-]{0,79}\Z")
+PREFLIGHT_TOKEN = re.compile(r"(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|sk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{16,})", re.IGNORECASE)
+PREFLIGHT_FAILURE = re.compile(
+    r"\[[0-9]{1,3}/[0-9]{1,3}\] FAIL ([A-Za-z0-9][A-Za-z0-9 ._()/:+-]{0,79}) [0-9]+s; running: .*\Z"
+)
 PREFLIGHT_SUMMARY = re.compile(r"Preflight: pass=([0-9]{1,3}) warn=([0-9]{1,3}) fail=([0-9]{1,3}) skip=([0-9]{1,3})\Z")
 
 
@@ -42,7 +45,8 @@ def extract_preflight(path):
                 next_line = lines[index + 1] if index + 1 < len(lines) else ""
                 structurally_next = (not next_line or next_line.startswith("[")
                                      or PREFLIGHT_SUMMARY.fullmatch(next_line))
-                if match and structurally_next and len(failures) < 5:
+                if (match and structurally_next and len(failures) < 5
+                        and not PREFLIGHT_TOKEN.search(match.group(1))):
                     failures.append(match.group(1))
                 match = PREFLIGHT_SUMMARY.fullmatch(line)
                 if match:
@@ -57,7 +61,8 @@ def read_preflight(data):
         raise ValueError
     stages = data["failedStages"]
     if (not isinstance(stages, list) or len(stages) > 5
-            or any(not isinstance(stage, str) or len(stage) > 80 or not PREFLIGHT_STAGE.fullmatch(stage) for stage in stages)
+            or any(not isinstance(stage, str) or len(stage) > 80 or not PREFLIGHT_STAGE.fullmatch(stage)
+                   or PREFLIGHT_TOKEN.search(stage) for stage in stages)
             or len(stages) != len(set(stages))):
         raise ValueError
     counts = data["counts"]
