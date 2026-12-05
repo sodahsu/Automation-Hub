@@ -60,7 +60,13 @@ rc=0
 PATH="$tmp/bin:$PATH" CHECK_CI_RC=7 bash "$runner" "$tmp/repo-03" "$tmp/diagnostic.md" repo-03 "$evidence" "$tmp/result" "$tmp/diagnostic.json" >/dev/null 2>&1 || rc=$?
 [[ "$rc" == 7 ]]
 cmp "$baseline" "$evidence"
-python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d == {"classification":"UNDETERMINED","stage":"check:ci","exitCode":7}' "$tmp/diagnostic.json"
+python3 - "$tmp/diagnostic.json" <<'PY'
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    data = json.load(f)
+assert data == {"classification": "UNDETERMINED", "stage": "check:ci", "exitCode": 7}, data
+PY
 
 mkdir -p "$tmp/repo-06" "$tmp/python-bin"
 cat > "$tmp/python-bin/python3" <<'SH'
@@ -120,8 +126,70 @@ for code in 1 126 127; do
   rc=0
   PATH="$tmp/bin:$PATH" PRIVATE_REPOSITORY=owner/project RUNNER_TEMP="$tmp" bash "$runner" "$tmp/repo-04" "$tmp/portable.md" repo-04 "$evidence" "$tmp/result" "$tmp/diagnostic.json" >/dev/null 2>&1 || rc=$?
   [[ "$rc" == "$code" ]]
-  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); code=int(sys.argv[2]); assert d == {"classification":"CLIENT_PREFLIGHT_NONZERO" if code == 1 else "UNDETERMINED", "stage":"portable-ci-entrypoint", "exitCode":code}' "$tmp/diagnostic.json" "$code"
+  python3 - "$tmp/diagnostic.json" "$code" <<'PY'
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    data = json.load(f)
+code = int(sys.argv[2])
+expected = {"classification": "CLIENT_PREFLIGHT_NONZERO" if code == 1 else "UNDETERMINED",
+            "stage": "portable-ci-entrypoint", "exitCode": code}
+if code == 1:
+    expected["preflight"] = {"failedStages": [], "counts": None}
+assert data == expected, data
+PY
 done
+cat > "$tmp/repo-04/architecture/repos.json" <<'JSON'
+{"repositories":[{"repository":"owner/project","portableCiEntrypoint":"printf '%s\\n' '[1/2] FAIL Content-flow contracts (check:ci) 34s; running: none' >&2; exit 1"}]}
+JSON
+rc=0
+PATH="$tmp/bin:$PATH" PRIVATE_REPOSITORY=owner/project RUNNER_TEMP="$tmp" bash "$runner" "$tmp/repo-04" "$tmp/portable-stderr.md" repo-04 "$evidence" "$tmp/result" "$tmp/diagnostic.json" >/dev/null 2>&1 || rc=$?
+[[ "$rc" == 1 && "$(cat "$tmp/result")" == "FAILED" ]]
+"$real_python3" - "$tmp/diagnostic.json" <<'PY'
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    data = json.load(f)
+assert data["preflight"]["failedStages"] == ["Content-flow contracts (check:ci)"], data
+PY
+"$real_python3" - "$root" "$tmp" <<'PY'
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+root, temp = map(Path, sys.argv[1:])
+labels_path = root / "scripts/common/test-data/preflight-labels.txt"
+with labels_path.open(encoding="utf-8") as f:
+    labels = f.read().splitlines()
+assert labels and all(labels)
+for offset in range(0, len(labels), 5):
+    expected = labels[offset:offset + 5]
+    total = len(labels)
+    lines = [f"[{offset + index + 1}/{total}] FAIL {label} 34s; running: "
+             f"{'none' if index % 2 == 0 else 'other workers: lint, test'}"
+             for index, label in enumerate(expected)]
+    lines.append(f"Preflight: pass=0 warn=0 fail={len(expected)} skip=0")
+    log = temp / "automation-hub-portable-ci-entrypoint.log"
+    log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    result = subprocess.run([sys.executable, str(root / "scripts/common/bridge-evidence.py"),
+                             "extract-preflight", str(log)], env=dict(os.environ, RUNNER_TEMP=str(temp)), capture_output=True, text=True, check=True)
+    actual = json.loads(result.stdout)
+    assert actual == {"failedStages": expected,
+                      "counts": {"pass": 0, "warn": 0, "fail": len(expected), "skip": 0}}, actual
+
+# Path-like text is only a display label; it is never opened or joined as a path.
+log.write_text("[1/2] FAIL Integration ../etc 1s; running: none\n"
+               "[2/2] FAIL ../../etc 2s; running: none\n"
+               "[1/2] FAIL ghp_123456789012345678901234 3s; running: none\n"
+               "[1/2] FAIL Bad\nname 4s; running: none\n"
+               "[1/2] FAIL Ansi\x1b[31mLabel 5s; running: none\n", encoding="utf-8")
+result = subprocess.run([sys.executable, str(root / "scripts/common/bridge-evidence.py"),
+                         "extract-preflight", str(log)], env=dict(os.environ, RUNNER_TEMP=str(temp)), capture_output=True, text=True, check=True)
+actual = json.loads(result.stdout)
+assert actual == {"failedStages": ["Integration ../etc"], "counts": None}, actual
+PY
 printf '%s\n' '{"repositories":[{"repository":"owner/project","portableCiEntrypoint":"true"}]}' > "$tmp/repo-04/architecture/repos.json"
 mutated="$(sed 's/portable-ci-entrypoint/portable.ci.entrypoint/g' "$runner")"
 rc=0

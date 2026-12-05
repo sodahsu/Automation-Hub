@@ -51,6 +51,23 @@ claim_script = next(step['run'] for step in resolve_steps if step.get('id') == '
 report_steps = workflow['jobs']['report']['steps']
 report_script = next(step['run'] for step in report_steps if step.get('name') == 'Write final commit status')
 
+lines = report_script.splitlines()
+pref_start = next(index for index, line in enumerate(lines) if line.strip().startswith('preflight_stage_regex='))
+pref_end = next(index for index in range(pref_start + 1, len(lines)) if lines[index].strip() == 'fi')
+pref_guard = '\n'.join(lines[pref_start:pref_end + 1])
+def status_description(stages):
+    result = subprocess.run(['bash', '-c', 'description="Public CI FAILED"\n' + pref_guard + '\nprintf "%s" "$description"'],
+                            env=dict(__import__('os').environ, PREFLIGHT_FAILED_STAGES=stages),
+                            capture_output=True, text=True)
+    assert result.returncode == 0, (result, pref_guard)
+    return result.stdout
+
+real_labels = 'Content-flow contracts (check:ci),codex-run completion marker (-R),Unit and contract tests in scripts/test'
+assert status_description(real_labels) == 'Public CI FAILED: preflight ' + real_labels
+assert status_description('bad,,label') == 'Public CI FAILED'
+assert status_description('ghp_123456789012345678901234') == 'Public CI FAILED'
+assert status_description('../../etc') == 'Public CI FAILED'
+
 def assert_denied_status_fails_closed(script, expected):
     marker = 'if [[ ! "${http_code}" =~ ^2[0-9][0-9]$ ]]; then'
     lines = script.splitlines()
