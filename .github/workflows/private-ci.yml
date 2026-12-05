@@ -144,6 +144,7 @@ jobs:
       pass_count: ${{ steps.publish.outputs.pass_count }}
       fail_count: ${{ steps.publish.outputs.fail_count }}
       skip_count: ${{ steps.publish.outputs.skip_count }}
+      preflight_failed_stages: ${{ steps.publish.outputs.preflight_failed_stages }}
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -412,6 +413,7 @@ jobs:
           PASS_COUNT: ${{ needs.ci.outputs.pass_count }}
           FAIL_COUNT: ${{ needs.ci.outputs.fail_count }}
           SKIP_COUNT: ${{ needs.ci.outputs.skip_count }}
+          PREFLIGHT_FAILED_STAGES: ${{ needs.ci.outputs.preflight_failed_stages }}
         run: |
           set -Eeuo pipefail
           umask 077
@@ -435,6 +437,9 @@ jobs:
 
           if [[ "${PASS_COUNT}" =~ ^[0-9]{1,4}$ && "${FAIL_COUNT}" =~ ^[0-9]{1,4}$ && "${SKIP_COUNT}" =~ ^[0-9]{1,4}$ && "${CI_OUTCOME}" != "INFRASTRUCTURE_ERROR" ]]; then
             description="${description}: PASS ${PASS_COUNT} / FAIL ${FAIL_COUNT} / SKIP ${SKIP_COUNT}"
+          fi
+          if [[ "${PREFLIGHT_FAILED_STAGES}" =~ ^[A-Za-z][A-Za-z0-9\ -]{0,80}(,[A-Za-z][A-Za-z0-9\ -]{0,80}){0,4}$ ]]; then
+            description="${description}: preflight ${PREFLIGHT_FAILED_STAGES}"
           fi
 
           private_repo="$(TARGET_ALIAS="${TARGET_ALIAS}" PRIVATE_REPOS_JSON="${PRIVATE_REPOS_JSON}" python3 scripts/common/resolve-target.py)" || {

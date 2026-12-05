@@ -156,13 +156,24 @@ run_stage() {
     local rc=$?
     if [[ -n "$diagnostic_file" ]]; then
       local classification="UNDETERMINED"
+      local preflight_json=""
       if [[ "$target_alias" == "repo-04" && "$stage" == "portable-ci-entrypoint" ]] && (( rc > 0 && rc < 126 )); then
         classification="CLIENT_PREFLIGHT_NONZERO"
+        preflight_json="$(python3 "$hub_root/scripts/common/bridge-evidence.py" extract-preflight "$log_file" 2>/dev/null || true)"
       fi
-      printf '{"classification":"%s","stage":"%s","exitCode":%s}\n' "$classification" "$stage" "$rc" > "$diagnostic_file" || true
+      if [[ -n "$preflight_json" ]]; then
+        printf '{"classification":"%s","stage":"%s","exitCode":%s,"preflight":%s}\n' "$classification" "$stage" "$rc" "$preflight_json" > "$diagnostic_file" || true
+      else
+        printf '{"classification":"%s","stage":"%s","exitCode":%s}\n' "$classification" "$stage" "$rc" > "$diagnostic_file" || true
+      fi
+      if [[ "$classification" == "CLIENT_PREFLIGHT_NONZERO" && "$preflight_json" == *'"failedStages":["'* ]]; then
+        result="FAILED"
+      fi
     fi
     add_row "$stage" "UNVERIFIED (exit ${rc})"
-    result="INFRASTRUCTURE_ERROR"
+    if [[ "$result" != "FAILED" ]]; then
+      result="INFRASTRUCTURE_ERROR"
+    fi
     echo "::error title=Private CI stage unverified::${stage} returned exit code ${rc} without assertion evidence. Private command output was intentionally withheld from this public log."
     rm -f "$log_file"
     overall_rc=$rc

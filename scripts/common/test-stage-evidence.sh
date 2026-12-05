@@ -60,7 +60,13 @@ rc=0
 PATH="$tmp/bin:$PATH" CHECK_CI_RC=7 bash "$runner" "$tmp/repo-03" "$tmp/diagnostic.md" repo-03 "$evidence" "$tmp/result" "$tmp/diagnostic.json" >/dev/null 2>&1 || rc=$?
 [[ "$rc" == 7 ]]
 cmp "$baseline" "$evidence"
-python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d == {"classification":"UNDETERMINED","stage":"check:ci","exitCode":7}' "$tmp/diagnostic.json"
+python3 - "$tmp/diagnostic.json" <<'PY'
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    data = json.load(f)
+assert data == {"classification": "UNDETERMINED", "stage": "check:ci", "exitCode": 7}, data
+PY
 
 mkdir -p "$tmp/repo-06" "$tmp/python-bin"
 cat > "$tmp/python-bin/python3" <<'SH'
@@ -120,8 +126,37 @@ for code in 1 126 127; do
   rc=0
   PATH="$tmp/bin:$PATH" PRIVATE_REPOSITORY=owner/project RUNNER_TEMP="$tmp" bash "$runner" "$tmp/repo-04" "$tmp/portable.md" repo-04 "$evidence" "$tmp/result" "$tmp/diagnostic.json" >/dev/null 2>&1 || rc=$?
   [[ "$rc" == "$code" ]]
-  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); code=int(sys.argv[2]); assert d == {"classification":"CLIENT_PREFLIGHT_NONZERO" if code == 1 else "UNDETERMINED", "stage":"portable-ci-entrypoint", "exitCode":code}' "$tmp/diagnostic.json" "$code"
+  python3 - "$tmp/diagnostic.json" "$code" <<'PY'
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    data = json.load(f)
+code = int(sys.argv[2])
+expected = {"classification": "CLIENT_PREFLIGHT_NONZERO" if code == 1 else "UNDETERMINED",
+            "stage": "portable-ci-entrypoint", "exitCode": code}
+if code == 1:
+    expected["preflight"] = {"failedStages": [], "counts": None}
+assert data == expected, data
+PY
 done
+cat > "$tmp/preflight.log" <<'LOG'
+[2/6] FAIL package manager
+Preflight: pass=1 warn=0 fail=1 skip=2
+[3/6] FAIL ../private/token
+[4/6] FAIL ghp_12345678901234567890
+[5/6] FAIL bad
+stage
+LOG
+printf '[6/6] FAIL bad\\033[31mstage\\033[0m\n' >> "$tmp/preflight.log"
+"$real_python3" "$root/scripts/common/bridge-evidence.py" extract-preflight "$tmp/preflight.log" > "$tmp/preflight.json"
+"$real_python3" - "$tmp/preflight.json" <<'PY'
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    data = json.load(f)
+assert data == {"failedStages": ["package manager"],
+                "counts": {"pass": 1, "warn": 0, "fail": 1, "skip": 2}}, data
+PY
 printf '%s\n' '{"repositories":[{"repository":"owner/project","portableCiEntrypoint":"true"}]}' > "$tmp/repo-04/architecture/repos.json"
 mutated="$(sed 's/portable-ci-entrypoint/portable.ci.entrypoint/g' "$runner")"
 rc=0

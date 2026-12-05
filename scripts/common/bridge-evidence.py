@@ -26,6 +26,45 @@ REQUIRED = {
 }
 ENFORCED = set(REQUIRED)
 STATUSES = {"PASS", "FAIL", "ADVISORY", "SKIP", "UNVERIFIED"}
+PREFLIGHT_STAGE = re.compile(r"[A-Za-z][A-Za-z0-9 -]{0,79}\Z")
+PREFLIGHT_FAILURE = re.compile(r"\[[0-9]{1,3}/[0-9]{1,3}\] FAIL ([A-Za-z][A-Za-z0-9 -]{0,79})\Z")
+PREFLIGHT_SUMMARY = re.compile(r"Preflight: pass=([0-9]{1,3}) warn=([0-9]{1,3}) fail=([0-9]{1,3}) skip=([0-9]{1,3})\Z")
+
+
+def extract_preflight(path):
+    failures = []
+    counts = None
+    try:
+        with open(path, encoding="utf-8", errors="strict") as log:
+            lines = [line.rstrip("\r\n") for line in log]
+            for index, line in enumerate(lines):
+                match = PREFLIGHT_FAILURE.fullmatch(line)
+                next_line = lines[index + 1] if index + 1 < len(lines) else ""
+                structurally_next = (not next_line or next_line.startswith("[")
+                                     or PREFLIGHT_SUMMARY.fullmatch(next_line))
+                if match and structurally_next and len(failures) < 5:
+                    failures.append(match.group(1))
+                match = PREFLIGHT_SUMMARY.fullmatch(line)
+                if match:
+                    counts = {key: int(value) for key, value in zip(("pass", "warn", "fail", "skip"), match.groups())}
+    except (OSError, UnicodeError):
+        return {"failedStages": [], "counts": None}
+    return {"failedStages": failures, "counts": counts}
+
+
+def read_preflight(data):
+    if not isinstance(data, dict) or set(data) != {"failedStages", "counts"}:
+        raise ValueError
+    stages = data["failedStages"]
+    if (not isinstance(stages, list) or len(stages) > 5
+            or any(not isinstance(stage, str) or len(stage) > 80 or not PREFLIGHT_STAGE.fullmatch(stage) for stage in stages)
+            or len(stages) != len(set(stages))):
+        raise ValueError
+    counts = data["counts"]
+    if counts is not None and (not isinstance(counts, dict) or set(counts) != {"pass", "warn", "fail", "skip"}
+                               or any(type(value) is not int or not 0 <= value <= 999 for value in counts.values())):
+        raise ValueError
+    return {"failedStages": stages, "counts": counts}
 
 
 def runner_file(value, *, expected=None, missing_ok=False):
@@ -56,21 +95,23 @@ def runner_file(value, *, expected=None, missing_ok=False):
 
 
 def read_diagnostic(path):
-    if path.stat().st_size > 512:
+    if path.stat().st_size > 1024:
         raise ValueError
-    data = json.loads(path.read_text())
-    if (not isinstance(data, dict) or set(data) != {"classification", "stage", "exitCode"}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if (not isinstance(data, dict) or set(data) not in ({"classification", "stage", "exitCode"}, {"classification", "stage", "exitCode", "preflight"})
             or data["classification"] not in {"CLIENT_PREFLIGHT_NONZERO", "UNDETERMINED"}
             or data["stage"] not in STAGES or type(data["exitCode"]) is not int
             or not 0 <= data["exitCode"] <= 255):
         raise ValueError
     if data["classification"] == "CLIENT_PREFLIGHT_NONZERO" and (data["stage"] != "portable-ci-entrypoint" or not 0 < data["exitCode"] < 126):
         raise ValueError
+    if "preflight" in data:
+        data["preflight"] = read_preflight(data["preflight"])
     return data
 
 
 def status_gate(path, sha, url, phase):
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     if data["sha"] != sha or not isinstance(data["statuses"], list):
         raise ValueError
     matching = [entry for entry in data["statuses"] if entry["context"] == CONTEXT]
@@ -96,7 +137,7 @@ def status_gate(path, sha, url, phase):
 def read_stages(path, alias):
     if path.stat().st_size > 16384:
         raise ValueError
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     if (set(data) != {"schemaVersion", "target", "stages"} or type(data["schemaVersion"]) is not int
             or data["schemaVersion"] != 1
             or data["target"] != alias or not isinstance(data["stages"], list) or not data["stages"]):
@@ -121,6 +162,7 @@ def publish(path):
     result = "INFRASTRUCTURE_ERROR"
     stages = []
     missing = []
+    preflight = None
     try:
         stages = read_stages(path, alias)
         path.write_text(json.dumps({"schemaVersion": 1, "target": alias, "stages": stages}) + "\n")
@@ -138,6 +180,20 @@ def publish(path):
             result = "FAILED"
         elif outcome == "UNVERIFIED" and not verified:
             result = "UNVERIFIED"
+        diagnostic_path = os.environ.get("DIAGNOSTIC_FILE")
+        if alias == "repo-04" and diagnostic_path:
+            try:
+                diagnostic = read_diagnostic(runner_file(diagnostic_path, expected=Path("ci-diagnostic.json")))
+                if diagnostic["classification"] == "CLIENT_PREFLIGHT_NONZERO":
+                    preflight = read_preflight(diagnostic["preflight"])
+                    if preflight["failedStages"]:
+                        result = "FAILED"
+            except (OSError, ValueError, TypeError, KeyError):
+                preflight = None
+        if preflight:
+            evidence = json.loads(path.read_text(encoding="utf-8"))
+            evidence["portablePreflight"] = preflight
+            path.write_text(json.dumps(evidence, separators=(",", ":")) + "\n", encoding="utf-8")
     except (OSError, ValueError, TypeError, KeyError):
         stages = []
         missing = []
@@ -162,15 +218,24 @@ def publish(path):
                     print(f"\nDiagnosis: {diagnostic['classification']} · {diagnostic['stage']} · exit {diagnostic['exitCode']}", file=summary)
                 except (OSError, ValueError, TypeError, KeyError):
                     pass
+        if preflight:
+            print(f"\nPortable preflight failed stages: {', '.join(preflight['failedStages'])}.", file=summary)
+            counts = preflight["counts"]
+            if counts:
+                print("Preflight counts: " + " / ".join(f"{key.upper()} {counts[key]}" for key in ("pass", "warn", "fail", "skip")), file=summary)
     with runner_file(os.environ["GITHUB_OUTPUT"], missing_ok=True).open("a") as outputs:
         print(f"ci_outcome={result}", file=outputs)
+        if preflight and preflight["failedStages"]:
+            print("preflight_failed_stages=" + ",".join(preflight["failedStages"]), file=outputs)
         print(f"required_missing_count={len(missing) if result in {'PASSED', 'UNVERIFIED'} else 0}", file=outputs)
         for name in ("pass", "fail", "skip"):
             print(f"{name}_count={sum(stage['status'] == name.upper() for stage in stages)}", file=outputs)
 
 
 try:
-    if sys.argv[1] == "publish":
+    if sys.argv[1] == "extract-preflight":
+        print(json.dumps(extract_preflight(sys.argv[2]), separators=(",", ":")))
+    elif sys.argv[1] == "publish":
         publish(runner_file(
             sys.argv[2], expected=Path("stage-evidence/stage-evidence.json"), missing_ok=True))
     elif sys.argv[1] in {"claim", "report"}:
