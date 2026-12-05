@@ -24,12 +24,14 @@ marker = 'synthetic-secret-placeholder'
 
 with tempfile.TemporaryDirectory() as directory:
     temp = Path(directory)
-    status = temp / 'status.json'
+    gate_env = dict(os.environ, RUNNER_TEMP=str(temp))
+    status = temp / 'status-lookup.Abc123'
 
     def gate(phase, url, expected, previous=None, state='pending', response_sha=sha, count=None):
         entries = [] if previous is None else [dict(context='automation-hub/private-ci', target_url=previous, state=state)]
         status.write_text(json.dumps(dict(sha=response_sha, statuses=entries, total_count=len(entries) if count is None else count)))
-        result = subprocess.run([sys.executable, str(helper), phase, str(status), sha, url], capture_output=True, text=True)
+        result = subprocess.run([sys.executable, str(helper), phase, str(status), sha, url],
+                                env=gate_env, capture_output=True, text=True)
         if expected is None:
             assert result.returncode != 0 and not result.stdout, result
         else:
@@ -64,13 +66,14 @@ with tempfile.TemporaryDirectory() as directory:
     import concurrent.futures
     import threading
     lock, barrier = threading.Lock(), threading.Barrier(2)
-    shared = temp / 'concurrent-status.json'
+    shared = temp / 'status-lookup.Def456'
     shared.write_text(json.dumps(dict(sha=sha, statuses=[], total_count=0)))
     executions, writes = [], []
     def contender(url):
         barrier.wait()
         with lock:
-            claim = subprocess.check_output([sys.executable, str(helper), 'claim', str(shared), sha, url], text=True).strip()
+            claim = subprocess.check_output([sys.executable, str(helper), 'claim', str(shared), sha, url],
+                                            env=gate_env, text=True).strip()
             if claim == 'true':
                 writes.append(url)
                 shared.write_text(json.dumps(dict(sha=sha, statuses=[dict(context='automation-hub/private-ci', target_url=url, state='pending')], total_count=1)))
@@ -80,10 +83,12 @@ with tempfile.TemporaryDirectory() as directory:
     assert len(executions) == len(writes) == 1 and executions == writes
     pending_url = executions[0]
     # Cancellation leaves pending; it cannot report success or be claimed by another run.
-    result = subprocess.check_output([sys.executable, str(helper), 'report', str(shared), sha, other if pending_url == first else first], text=True).strip()
+    result = subprocess.check_output([sys.executable, str(helper), 'report', str(shared), sha, other if pending_url == first else first],
+                                     env=gate_env, text=True).strip()
     assert result == 'false' and json.loads(shared.read_text())['statuses'][0]['state'] == 'pending'
     retry_url = pending_url.rsplit('/attempts/', 1)[0] + '/attempts/2'
-    assert subprocess.check_output([sys.executable, str(helper), 'claim', str(shared), sha, retry_url], text=True).strip() == 'true'
+    assert subprocess.check_output([sys.executable, str(helper), 'claim', str(shared), sha, retry_url],
+                                   env=gate_env, text=True).strip() == 'true'
 
     source = temp / 'fixture'
     source.mkdir()
@@ -94,7 +99,7 @@ with tempfile.TemporaryDirectory() as directory:
     npm.chmod(0o700)
     summary = temp / 'summary'
     output = temp / 'output'
-    stage_evidence = temp / 'stage-evidence.json'
+    stage_evidence = temp / 'stage-evidence' / 'stage-evidence.json'
     outcome = temp / 'outcome'
     env = dict(os.environ, PATH=f'{binaries}:{os.environ["PATH"]}', RUNNER_TEMP=str(temp),
                GITHUB_STEP_SUMMARY=str(summary), GITHUB_OUTPUT=str(output), GITHUB_RUN_ID='123',
@@ -145,7 +150,7 @@ with tempfile.TemporaryDirectory() as directory:
                                                stages=[dict(name='lint', status='PASS')])))
     publish('UNVERIFIED', 'PASSED')
 
-    diagnostic = temp / 'diagnostic.json'
+    diagnostic = temp / 'ci-diagnostic.json'
     def diagnostic_case(payload, expected, setup_failure='false'):
         stage_evidence.write_text(json.dumps(dict(schemaVersion=1, target='repo-03', stages=[dict(name='install', status='UNVERIFIED')])))
         summary.write_text('')
@@ -174,6 +179,33 @@ with tempfile.TemporaryDirectory() as directory:
     source_text = helper.read_text()
     namespace = {}
     exec(compile(source_text[:source_text.index('def status_gate')], 'bridge-evidence', 'exec'), namespace)
+    from unittest.mock import patch
+
+    runner_file = namespace['runner_file']
+    with tempfile.TemporaryDirectory() as sibling, patch.dict(os.environ, RUNNER_TEMP=str(temp)):
+        outside = Path(sibling) / status.name
+        outside.write_text('{}')
+        link = temp / 'status-lookup.Ghi789'
+        link.symlink_to(outside)
+        missing = temp / 'missing.json'
+        assert runner_file(str(status)) == status.resolve()
+        assert runner_file(str(missing), missing_ok=True) == temp.resolve() / missing.name
+        invalid = [
+            (outside, {}),
+            (temp / '..' / temp.name / status.name, {}),
+            (link, {}),
+            (temp, {}),
+            (missing, {}),
+            (status, dict(expected=Path('ci-diagnostic.json'))),
+        ]
+        for path, options in invalid:
+            try:
+                runner_file(str(path), **options)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(f'Unexpectedly accepted {path}')
+
     assert all(names <= namespace['STAGES'] for names in namespace['REQUIRED'].values())
     assert set(namespace['REQUIRED']) == {f'repo-0{n}' for n in range(1, 7)}
     assert namespace['REQUIRED']['repo-01'] == namespace['REQUIRED']['repo-02'] == {'check:ci'}
