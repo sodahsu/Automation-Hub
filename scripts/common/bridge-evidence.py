@@ -28,6 +28,33 @@ ENFORCED = set(REQUIRED)
 STATUSES = {"PASS", "FAIL", "ADVISORY", "SKIP", "UNVERIFIED"}
 
 
+def runner_file(value, *, expected=None, missing_ok=False):
+    configured_root = Path(os.environ["RUNNER_TEMP"])
+    path = Path(value)
+    if not configured_root.is_absolute() or not path.is_absolute() or ".." in path.parts:
+        raise ValueError
+
+    root = configured_root.resolve(strict=True)
+    if not root.is_dir() or root == root.parent:
+        raise ValueError
+    # The configured temp directory may itself have an OS-level alias.
+    base = configured_root if path.is_relative_to(configured_root) else root
+    relative = path.relative_to(base)
+    if not relative.parts or (expected is not None and relative != expected):
+        raise ValueError
+
+    candidate = root / (expected if expected is not None else relative)
+    # Reject symlinks below RUNNER_TEMP, including a symlink at the file itself.
+    try:
+        if candidate.resolve() != candidate:
+            raise ValueError
+    except RuntimeError:
+        raise ValueError from None
+    if (candidate.exists() or not missing_ok) and not candidate.is_file():
+        raise ValueError
+    return candidate
+
+
 def read_diagnostic(path):
     if path.stat().st_size > 512:
         raise ValueError
@@ -116,7 +143,7 @@ def publish(path):
         missing = []
         path.unlink(missing_ok=True)
 
-    with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+    with runner_file(os.environ["GITHUB_STEP_SUMMARY"], missing_ok=True).open("a") as summary:
         kind = "exact PR head" if mode == "pr" else "default branch (not PR evidence)"
         print(f"## {alias}: {result}\n\nRun {run_id}, attempt {attempt} · {kind}\n", file=summary)
         if stages:
@@ -130,11 +157,12 @@ def publish(path):
                 print("\nDiagnosis: RUNNER_FAILURE", file=summary)
             elif os.environ.get("DIAGNOSTIC_FILE"):
                 try:
-                    diagnostic = read_diagnostic(Path(os.environ["DIAGNOSTIC_FILE"]))
+                    diagnostic = read_diagnostic(runner_file(
+                        os.environ["DIAGNOSTIC_FILE"], expected=Path("ci-diagnostic.json")))
                     print(f"\nDiagnosis: {diagnostic['classification']} · {diagnostic['stage']} · exit {diagnostic['exitCode']}", file=summary)
                 except (OSError, ValueError, TypeError, KeyError):
                     pass
-    with open(os.environ["GITHUB_OUTPUT"], "a") as outputs:
+    with runner_file(os.environ["GITHUB_OUTPUT"], missing_ok=True).open("a") as outputs:
         print(f"ci_outcome={result}", file=outputs)
         print(f"required_missing_count={len(missing) if result in {'PASSED', 'UNVERIFIED'} else 0}", file=outputs)
         for name in ("pass", "fail", "skip"):
@@ -143,10 +171,14 @@ def publish(path):
 
 try:
     if sys.argv[1] == "publish":
-        publish(Path(sys.argv[2]))
+        publish(runner_file(
+            sys.argv[2], expected=Path("stage-evidence/stage-evidence.json"), missing_ok=True))
     elif sys.argv[1] in {"claim", "report"}:
         phase, status_path, sha, url = sys.argv[1:]
-        print(str(status_gate(Path(status_path), sha, url, phase)).lower())
+        name = Path(status_path).name
+        if not re.fullmatch(r"status-lookup\.[A-Za-z0-9]{6}", name):
+            raise ValueError
+        print(str(status_gate(runner_file(status_path, expected=Path(name)), sha, url, phase)).lower())
     else:
         raise ValueError
 except (OSError, ValueError, TypeError, KeyError, IndexError):
