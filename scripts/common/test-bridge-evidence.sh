@@ -179,7 +179,8 @@ with tempfile.TemporaryDirectory() as directory:
     outside = temp.parent / (temp.name + '-preflight-outside.log')
     outside.write_text('[1/1] FAIL Outside 1s; running: none\n', encoding='utf-8')
     preflight = temp / 'automation-hub-portable-ci-entrypoint.log'
-    preflight.write_text('[1/1] FAIL Inside 1s; running: none\n', encoding='utf-8')
+    preflight.write_text('[1/2] FAIL Inside 12.345678s; running: none\n'
+                         '── Next stage ──\n', encoding='utf-8')
     def extract(path):
         result = subprocess.run([sys.executable, str(helper), 'extract-preflight', str(path)],
                                 env=dict(os.environ, RUNNER_TEMP=str(temp)), capture_output=True,
@@ -187,6 +188,9 @@ with tempfile.TemporaryDirectory() as directory:
         return json.loads(result.stdout)
     empty = {'failedStages': [], 'counts': None}
     assert extract(preflight) == {'failedStages': ['Inside'], 'counts': None}
+    preflight.write_text('[1/2] FAIL Inside 12.345678s; running: none\n'
+                         'arbitrary following text\n', encoding='utf-8')
+    assert extract(preflight) == empty
     assert extract(temp.parent / temp.name / '..' / outside.name) == empty
     assert extract(outside) == empty
     preflight.unlink()
