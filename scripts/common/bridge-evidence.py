@@ -27,6 +27,7 @@ REQUIRED = {
 ENFORCED = set(REQUIRED)
 STATUSES = {"PASS", "FAIL", "ADVISORY", "SKIP", "UNVERIFIED"}
 PREFLIGHT_STAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._()/:+-]{0,79}\Z")
+PREFLIGHT_STAGE_HEADING = re.compile(r"── ([A-Za-z0-9][A-Za-z0-9 ._()/:+-]{0,79}) ──\Z")
 PREFLIGHT_TOKEN = re.compile(r"(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|sk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{16,})", re.IGNORECASE)
 PREFLIGHT_FAILURE = re.compile(
     r"\[[0-9]{1,3}/[0-9]{1,3}\] FAIL ([A-Za-z0-9][A-Za-z0-9 ._()/:+-]{0,79}) [0-9]+(?:\.[0-9]+)?s; running: .*\Z"
@@ -45,7 +46,8 @@ def extract_preflight(path):
                 match = PREFLIGHT_FAILURE.fullmatch(line)
                 next_line = lines[index + 1] if index + 1 < len(lines) else ""
                 structurally_next = (not next_line or next_line.startswith("[")
-                                     or PREFLIGHT_SUMMARY.fullmatch(next_line))
+                                     or PREFLIGHT_SUMMARY.fullmatch(next_line)
+                                     or PREFLIGHT_STAGE_HEADING.fullmatch(next_line))
                 if (match and structurally_next and len(failures) < 5
                         and not PREFLIGHT_TOKEN.search(match.group(1))):
                     failures.append(match.group(1))

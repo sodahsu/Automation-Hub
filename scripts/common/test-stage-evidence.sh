@@ -167,10 +167,12 @@ assert labels and all(labels)
 for offset in range(0, len(labels), 5):
     expected = labels[offset:offset + 5]
     total = len(labels)
-    lines = [f"[{offset + index + 1}/{total}] FAIL {label} "
-             f"{3 + index}.{141592 + index:06d}s; running: "
-             f"{'none' if index % 2 == 0 else 'other workers: lint, test'}"
-             for index, label in enumerate(expected)]
+    lines = []
+    for index, label in enumerate(expected):
+        lines.extend((f"[{offset + index + 1}/{total}] FAIL {label} "
+                      f"{3 + index}.{141592 + index:06d}s; running: "
+                      f"{'none' if index % 2 == 0 else 'other workers: lint, test'}",
+                      "── Next stage ──"))
     lines.append(f"Preflight: pass=0 warn=0 fail={len(expected)} skip=0")
     log = temp / "automation-hub-portable-ci-entrypoint.log"
     log.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -190,6 +192,11 @@ result = subprocess.run([sys.executable, str(root / "scripts/common/bridge-evide
                          "extract-preflight", str(log)], env=dict(os.environ, RUNNER_TEMP=str(temp)), capture_output=True, text=True, check=True)
 actual = json.loads(result.stdout)
 assert actual == {"failedStages": ["Integration ../etc"], "counts": None}, actual
+log.write_text("[1/2] FAIL Known 12.345678s; running: none\n"
+               "arbitrary following text\n", encoding="utf-8")
+result = subprocess.run([sys.executable, str(root / "scripts/common/bridge-evidence.py"),
+                         "extract-preflight", str(log)], env=dict(os.environ, RUNNER_TEMP=str(temp)), capture_output=True, text=True, check=True)
+assert json.loads(result.stdout) == {"failedStages": [], "counts": None}, result.stdout
 PY
 printf '%s\n' '{"repositories":[{"repository":"owner/project","portableCiEntrypoint":"true"}]}' > "$tmp/repo-04/architecture/repos.json"
 mutated="$(sed 's/portable-ci-entrypoint/portable.ci.entrypoint/g' "$runner")"
