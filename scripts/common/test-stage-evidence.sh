@@ -167,7 +167,8 @@ assert labels and all(labels)
 for offset in range(0, len(labels), 5):
     expected = labels[offset:offset + 5]
     total = len(labels)
-    lines = [f"[{offset + index + 1}/{total}] FAIL {label} 34s; running: "
+    lines = [f"[{offset + index + 1}/{total}] FAIL {label} "
+             f"{3 + index}.{141592 + index:06d}s; running: "
              f"{'none' if index % 2 == 0 else 'other workers: lint, test'}"
              for index, label in enumerate(expected)]
     lines.append(f"Preflight: pass=0 warn=0 fail={len(expected)} skip=0")
