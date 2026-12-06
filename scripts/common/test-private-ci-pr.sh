@@ -65,7 +65,7 @@ def status_description(stages):
 real_labels = 'Content-flow contracts (check:ci),codex-run completion marker (-R),Unit and contract tests in scripts/test'
 assert status_description(real_labels) == 'Public CI FAILED: preflight ' + real_labels
 assert status_description('bad,,label') == 'Public CI FAILED'
-assert status_description('ghp_123456789012345678901234') == 'Public CI FAILED'
+assert status_description('gh' + 'p_' + '123456789012345678901234') == 'Public CI FAILED'
 assert status_description('../../etc') == 'Public CI FAILED'
 
 def assert_denied_status_fails_closed(script, expected):

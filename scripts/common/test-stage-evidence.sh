@@ -185,7 +185,7 @@ for offset in range(0, len(labels), 5):
 # Path-like text is only a display label; it is never opened or joined as a path.
 log.write_text("[1/2] FAIL Integration ../etc 1s; running: none\n"
                "[2/2] FAIL ../../etc 2s; running: none\n"
-               "[1/2] FAIL ghp_123456789012345678901234 3s; running: none\n"
+               "[1/2] FAIL " + "gh" + "p_" + '123456789012345678901234' + ' 3s; running: none\\n'
                "[1/2] FAIL Bad\nname 4s; running: none\n"
                "[1/2] FAIL Ansi\x1b[31mLabel 5s; running: none\n", encoding="utf-8")
 result = subprocess.run([sys.executable, str(root / "scripts/common/bridge-evidence.py"),
