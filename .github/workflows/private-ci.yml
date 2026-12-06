@@ -439,8 +439,9 @@ jobs:
             description="${description}: PASS ${PASS_COUNT} / FAIL ${FAIL_COUNT} / SKIP ${SKIP_COUNT}"
           fi
           preflight_stage_regex='^[A-Za-z0-9][A-Za-z0-9 ._()/:+-]{0,79}(,[A-Za-z0-9][A-Za-z0-9 ._()/:+-]{0,79}){0,4}$'
+          github_token_pattern='github''_pat_[A-Za-z0-9_]{16,}'
           if [[ "${PREFLIGHT_FAILED_STAGES}" =~ ${preflight_stage_regex} ]] &&
-             [[ ! "${PREFLIGHT_FAILED_STAGES}" =~ (gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|sk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{16,}) ]]; then
+             [[ ! "${PREFLIGHT_FAILED_STAGES}" =~ (gh[pousr]_[A-Za-z0-9]{16,}|${github_token_pattern}|sk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{16,}) ]]; then
             description="${description}: preflight ${PREFLIGHT_FAILED_STAGES}"
           fi
 

@@ -28,7 +28,11 @@ ENFORCED = set(REQUIRED)
 STATUSES = {"PASS", "FAIL", "ADVISORY", "SKIP", "UNVERIFIED"}
 PREFLIGHT_STAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._()/:+-]{0,79}\Z")
 PREFLIGHT_STAGE_HEADING = re.compile(r"── ([A-Za-z0-9][A-Za-z0-9 ._()/:+-]{0,79}) ──\Z")
-PREFLIGHT_TOKEN = re.compile(r"(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|sk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{16,})", re.IGNORECASE)
+PREFLIGHT_TOKEN = re.compile(
+    r"(?:gh[pousr]_[A-Za-z0-9]{16,}|github"
+    r"_pat_[A-Za-z0-9_]{16,}|sk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{16,})",
+    re.IGNORECASE,
+)
 PREFLIGHT_FAILURE = re.compile(
     r"\[[0-9]{1,3}/[0-9]{1,3}\] FAIL ([A-Za-z0-9][A-Za-z0-9 ._()/:+-]{0,79}) [0-9]+(?:\.[0-9]+)?s; running: .*\Z"
 )
