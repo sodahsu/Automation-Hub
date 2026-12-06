@@ -5,17 +5,19 @@ tags:
   - Research/Colab
 date: 2026-11-22
 type: workflow
-status: active
+status: abandoned
 source: ai-assisted
 ---
 
 # Synthetic Colab Notebook Research Tasks
 
+> **dropped（2026-12-06）**：使用者決定不做 Colab 語意索引 PoC。已完成項目保留為歷史紀錄，未完成項目不再追蹤；本機 CPU 曾 PASS，但 Colab 實測卡在 Python 3.9 lockfile 無法安裝，未修正。
+
 ## Phase 0 — 政策與可行性
 
 - [x] 0.1 讀取 Colab 官方 FAQ／服務條款與公開模型授權。
 - [x] 0.2 訂定不將 Colab 作為 24/7 CI Runner，使用 CPU 優先、人工啟動的設計。
-- [ ] 0.3 使用者親自確認 AI Pro／Colab Compute Units 實際餘額、可用 GPU（不公開帳戶資料）。
+- [ ] 0.3 使用者親自確認 AI Pro／Colab Compute Units 實際餘額、可用 GPU（不公開帳戶資料）。 — **dropped**：PoC 已決定不做。
 
 ## Phase 1 — OpenSpec 與安全界線
 
@@ -30,14 +32,14 @@ source: ai-assisted
 - [x] 2.2 建立公開模型 Embedding 實驗與 CPU 預設、GPU 可選、無 GPU 降級路徑。
 - [x] 2.3 建立 public-safe schema 與 report validator、人工下載選項。
 - [x] 2.4 建立標準庫離線單元測試、可選 NumPy 的 mock 全流程測試及 notebook 結構檢查。
-- [ ] 2.5 實際 Colab CPU 互動執行、乾淨重啟重現與中斷情境驗收。
-- [ ] 2.6 GPU 可用時的選配比較與 Compute Units 觀察（如不可用須記錄 SKIP）。
+- [ ] 2.5 實際 Colab CPU 互動執行、乾淨重啟重現與中斷情境驗收。 — **dropped**：Colab 實測卡在 Python 3.9 lockfile 無法安裝，且 PoC 已決定不做。
+- [ ] 2.6 GPU 可用時的選配比較與 Compute Units 觀察（如不可用須記錄 SKIP）。 — **dropped**：PoC 已決定不做，未進行 GPU/CU 實測。
 
 ## Phase 3 — 完成評估與交付
 
 - [x] 3.1 提供操作手冊、驗收表、成本比較範本與回滾方法。
-- [ ] 3.2 填寫實測執行時間、模型 revision、CU 等資料，明確標示未測值。
-- [ ] 3.3 獨立 review，PR 保持未合併；未完成實測前不 archive。
+- [ ] 3.2 填寫實測執行時間、模型 revision、CU 等資料，明確標示未測值。 — **dropped**：PoC 已決定不做，未完成 Colab 實測。
+- [ ] 3.3 獨立 review，PR 保持未合併；未完成實測前不 archive。 — **dropped**：使用者已決定不做，改依此決策收尾並保留 delta 作歷史紀錄。
 
 ## 驗證命令（線下）
 

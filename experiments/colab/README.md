@@ -1,6 +1,8 @@
 # Google Colab 合成 Markdown 索引實驗
 
-此資料夾是 Automation-Hub 的**公開、可手動操作的 AI 計算實驗**，不是 GitHub Actions Runner、常駐 API 或自動排程器。OpenSpec：`openspec/changes/colab-synthetic-index-poc/`。追蹤票：[Epic #36](https://github.com/sodahsu/Automation-Hub/issues/36)。
+> **此實驗已停止（2026-12-06），保留作紀錄，不再維護。**
+
+此資料夾是 Automation-Hub 的**公開、可手動操作的 AI 計算實驗**，不是 GitHub Actions Runner、常駐 API 或自動排程器。OpenSpec 歷史紀錄：`openspec/changes/archive/2026-12-06-colab-synthetic-index-poc/`。追蹤票：[Epic #36](https://github.com/sodahsu/Automation-Hub/issues/36)。
 
 ## 如何使用
 

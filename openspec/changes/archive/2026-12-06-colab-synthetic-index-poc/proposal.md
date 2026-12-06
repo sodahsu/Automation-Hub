@@ -6,11 +6,15 @@ tags:
   - Research/Colab
 date: 2026-11-22
 type: decision
-status: active
+status: abandoned
 source: ai-assisted
 ---
 
 # Synthetic Colab Notebook Research and Safety Contract
+
+## 狀態：不做（2026-12-06）
+
+使用者決定不採用 Colab 作為語意索引方案。此前本機 CPU 執行曾 PASS；Colab 實測卡在 Python 3.9 無法安裝 lockfile，該問題未修正。本 change 不再推進，相關程式碼與 Notebook 保留作紀錄，不維護；`colab-synthetic-index` capability 不推進至 canonical `openspec/specs/`。
 
 ## Why
 
