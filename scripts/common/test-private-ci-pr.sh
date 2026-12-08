@@ -42,6 +42,9 @@ assert "matrix.target != 'repo-05'" in next(step for step in ci_steps if step.ge
 clone_script = next(step['run'] for step in ci_steps if step.get('name') == 'Resolve and clone private target')
 assert 'git -C workspace fetch --depth=1 origin "${HEAD_SHA}"' in clone_script
 assert 'git -C workspace checkout --detach FETCH_HEAD' in clone_script
+checkout_line = next(line for line in clone_script.splitlines() if 'git -C workspace checkout --detach FETCH_HEAD' in line)
+checkout_index = clone_script.splitlines().index(checkout_line)
+assert 'GIT_ASKPASS="${askpass}" GIT_TERMINAL_PROMPT=0' in clone_script.splitlines()[checkout_index - 1]
 assert '"$(git -C workspace rev-parse HEAD)" != "${HEAD_SHA}"' in clone_script
 assert '90_System' in clone_script and '.github/workflows' in clone_script
 assert 'automation-hub-git-fetch.log' in clone_script  # git diagnostics stay out of public logs
