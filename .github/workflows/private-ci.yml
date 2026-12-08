@@ -229,7 +229,8 @@ jobs:
               fetch_log="${RUNNER_TEMP}/automation-hub-git-fetch.log"
               if ! GIT_ASKPASS="${askpass}" GIT_TERMINAL_PROMPT=0 \
                 git -C workspace fetch --depth=1 origin "${HEAD_SHA}" >"${fetch_log}" 2>&1 ||
-                ! git -C workspace checkout --detach FETCH_HEAD >>"${fetch_log}" 2>&1 ||
+                ! GIT_ASKPASS="${askpass}" GIT_TERMINAL_PROMPT=0 \
+                  git -C workspace checkout --detach FETCH_HEAD >>"${fetch_log}" 2>&1 ||
                 [[ "$(git -C workspace rev-parse HEAD)" != "${HEAD_SHA}" ]]; then
                 rm -f "${fetch_log}" "${askpass}"
                 echo "::error title=Private checkout failed::Unable to checkout the requested exact commit."
