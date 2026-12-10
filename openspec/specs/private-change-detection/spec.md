@@ -3,7 +3,9 @@
 ## Purpose
 
 定義 Public Automation-Hub 如何以外部排程偵測六個 private repositories 的變更、只對需要的 alias dispatch CI，並在不暴露 private branch/ref 的前提下驗證 default branch 與 Ready PR head。
+
 ## Requirements
+
 ### Requirement: Detector MUST 只對有新 push 的 alias dispatch CI
 
 Detector **MUST** 以 private repository 的 `pushed_at` 與該 alias 最近一次 Public CI job 的 `started_at` 比較，只有新 push 尚未被既有 CI 涵蓋時才 dispatch。
@@ -244,3 +246,47 @@ Private CI **MUST** serialize the existing stage rows into a versioned JSON evid
 - **WHEN** live detector runs 的喚醒本身仍約每 15 分鐘出現
 - **THEN** migration status **MUST** 保持 pending
 - **AND** 系統 **MUST NOT** 宣稱 5 分鐘 cadence 已在 runtime 生效
+
+### Requirement: Private CI 公開固定失敗診斷
+
+Private CI 的公開 run 摘要 MAY 顯示固定失敗分類、白名單 stage 名稱與 0 至 255 的整數 exit code；診斷 MUST NOT 改變 CI 或 commit status 判定。
+
+#### Scenario: 診斷安全發布
+
+- **WHEN** CI 結論為 INFRASTRUCTURE_ERROR 且診斷證據有效
+- **THEN** 摘要 MUST 只顯示固定分類與驗證過的欄位
+- **AND** 不得輸出原始 stdout、stderr 或子檢查名稱
+- **AND** artifact MUST 維持既有 v1 結構，不包含診斷資訊
+
+#### Scenario: 診斷無效
+
+- **WHEN** 暫存診斷缺失、損壞或欄位不符合白名單
+- **THEN** 摘要 MUST NOT 顯示該診斷資料
+
+### Requirement: Private CI dependency setup MUST use locked versions
+
+Private CI **MUST** install project dependencies only from a supported, unambiguous lockfile using the package manager's frozen mode. A missing, conflicting, or inconsistent lockfile **MUST** fail setup without retrying an unlocked installation. A recognized package manager without an implemented adapter **MUST** remain skipped and **MUST NOT** install dependencies or run scripts. Bridge-managed Python dependencies **MUST** use pinned versions and package hashes.
+
+#### Scenario: Implemented package manager lockfile is valid
+
+- **WHEN** an alias uses an implemented package manager and has exactly one supported lockfile that agrees with the project manifest
+- **THEN** setup **MUST** use the matching frozen install command
+- **AND** a successful install **MUST** proceed to that alias's existing required stages
+
+#### Scenario: Lockfile is missing, conflicting, or inconsistent
+
+- **WHEN** a Node-family alias has no supported lockfile, more than one supported lockfile, or a lockfile that does not match its manifest
+- **THEN** setup **MUST** fail
+- **AND** setup **MUST NOT** attempt an unlocked install
+
+#### Scenario: Bun adapter remains unimplemented
+
+- **WHEN** an alias has a Bun lockfile and no conflicting supported lockfile
+- **THEN** the Bun adapter **MUST** remain skipped
+- **AND** setup **MUST NOT** install dependencies or run scripts
+
+#### Scenario: Bridge-managed Python dependency is absent
+
+- **WHEN** the content health adapter needs its bridge-managed Python dependency
+- **THEN** installation **MUST** use the pinned requirements lock with hash verification
+- **AND** an unavailable or mismatched locked artifact **MUST** fail the dependency stage
