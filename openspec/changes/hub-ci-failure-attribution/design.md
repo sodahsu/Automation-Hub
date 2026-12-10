@@ -8,7 +8,18 @@
 
 ## 判別與證據
 
-由可信 Hub adapter 收集並驗證固定格式、白名單 stage、結果與執行完成證據，與步驟 outcome、必要 stage、alias、run attempt 一致後才裁決。不得信任受測程式自行宣稱的通過；隔離 GitHub command files，status credential 不進受測 job。assertion 證據僅限 Hub 自有 adapter（例如 `bridge-evidence.py extract-preflight`）從受測輸出解析並驗證的結構化欄位；repo-04 preflight 非空 `failedStages` 是首個登記來源。自由文字、exit code 與 target 自報 summary 均不算 assertion。其他 alias 沒有登記來源時維持 UNVERIFIED → INFRASTRUCTURE_ERROR。其他 adapter 必須先定義安全、可重現且能區分檢查失敗與啟動／環境失敗的證據契約，不能只憑非零退出碼。格式不合法、缺失、衝突或來源不明均不能升為產品 failure 或 success。
+由可信 Hub adapter 收集並驗證固定格式、白名單 stage、結果與執行完成證據，與步驟 outcome、必要 stage、alias、run attempt 一致後才裁決。不得信任受測程式自行宣稱的通過；隔離 GitHub command files，status credential 不進受測 job。已登記的 assertion 來源包含 Hub 的 `run-ci.sh` 自身產生的契約 FAIL row（排除 Hub 環境類）及 Hub 自有 adapter 解析驗證的結構化欄位，例如 repo-04 preflight 非空 `failedStages`。自由文字、exit code 與 target 自報 summary 均不算 assertion。非零退出沒有登記 assertion 時維持 UNVERIFIED → INFRASTRUCTURE_ERROR。其他 adapter 必須先定義安全、可重現且能區分檢查失敗與啟動／環境失敗的證據契約，不能只憑非零退出碼。格式不合法、缺失、衝突或來源不明均不能升為產品 failure 或 success。
+
+各 FAIL row 的分類依產生原因區分：
+
+| Stage／情況 | 分類 |
+| --- | --- |
+| `package-json`、`package-lock` 缺少或不符合契約；`check:ci` 缺少 | 受測失敗 |
+| `portable-ci-entrypoint` 的 registry entry 缺少或入口無效 | 受測失敗 |
+| `relation-health` 契約違反 | 受測失敗 |
+| `python-runtime` 版本不足 | Hub 失敗 |
+| `portable-ci-entrypoint` 的目標 slug 無法取得 | Hub 失敗（row 為 UNVERIFIED） |
+| 一般指令非零、套件安裝或其他環境失敗 | Hub 失敗／未驗證，不依 exit code 判為 assertion |
 
 | 條件 | 驗證結果及 PR status | Bridge 結論 |
 | --- | --- | --- |
@@ -17,7 +28,7 @@
 | 缺必要檢查、無可驗證 assertion 或其他不確定結果 | `UNVERIFIED`／`error` | 保守維持失敗，直到能可信區分；不得視為產品 failure 或通過 |
 | checkout、認證、dispatch、執行環境、必要 evidence 寫入／驗證／發布、狀態回寫或 cleanup 等 Hub 失敗 | `INFRASTRUCTURE_ERROR`／`error`（可回寫且仍持 claim 時） | 失敗 |
 
-多種故障同時發生時 Hub 失敗優先，不能因有產品 failure 證據而掩蓋。report 以可信的 outcome 和明確 Hub 執行結果共同判定，而非把 CI job 的成功當成產品成功；report 自身失敗也須讓 run 失敗。取消或回寫不可用時不可假裝成功，保留可診斷的 pending/error 與既有復原程序。診斷分類本身只作診斷；上述 Hub adapter 解析並驗證的結構化 preflight assertion 是明確登記的證據來源。既有 v1 artifact 結構與安全規則不變。
+多種故障同時發生時 Hub 失敗優先，不能因有產品 failure 證據而掩蓋。report 以可信的 outcome 和明確 Hub 執行結果共同判定，而非把 CI job 的成功當成產品成功；report 自身失敗也須讓 run 失敗。取消或回寫不可用時不可假裝成功，保留可診斷的 pending/error 與既有復原程序。診斷分類本身只作診斷；上述 Hub 契約 FAIL row 與解析驗證的結構化 preflight assertion 是明確登記的證據來源。既有 v1 artifact 結構與安全規則不變。
 
 ## Non-Goals
 

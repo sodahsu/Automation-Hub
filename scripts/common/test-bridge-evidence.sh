@@ -129,18 +129,18 @@ with tempfile.TemporaryDirectory() as directory:
         assert f'ci_outcome={expected}\n' in output.read_text(), output.read_text()
         assert sha not in text and marker not in text
 
-    def run_case(expected, exit_code, **overrides):
+    def run_case(expected, exit_code, published=None, **overrides):
         result = subprocess.run(['bash', str(runner), str(source), str(temp / 'raw-summary'),
                                  'repo-03', str(stage_evidence), str(outcome)],
                                 env=dict(env, **overrides), capture_output=True, text=True)
         assert result.returncode == exit_code and marker not in result.stdout + result.stderr, result
         assert outcome.read_text().strip() == expected, outcome.read_text()
-        publish(expected, expected)
+        publish(published or expected, expected)
 
-    run_case('UNVERIFIED', 2)
+    run_case('FAILED', 2)
     (source / 'package.json').write_text('{"scripts":{}}')
     (source / 'package-lock.json').write_text('{}')
-    run_case('UNVERIFIED', 2)
+    run_case('FAILED', 2)
     (source / 'package.json').write_text('{"scripts":{"check:ci":"true"}}')
     run_case('PASSED', 0)
     run_case('INFRASTRUCTURE_ERROR', 1, CHECK_RC='1')
@@ -243,6 +243,24 @@ with tempfile.TemporaryDirectory() as directory:
                        env=dict(env, TARGET_ALIAS='repo-04', RUNNER_OUTCOME=runner_outcome,
                                 DIAGNOSTIC_FILE=str(diagnostic), HUB_SETUP_FAILED=setup_failed), check=True)
         assert 'ci_outcome=INFRASTRUCTURE_ERROR' in output.read_text()
+    # Explicit contract failures are product failures; mixed or Hub failures remain errors.
+    def classify(rows, outcome='FAILED', setup='false', alias='repo-03'):
+        stage_evidence.write_text(json.dumps(dict(schemaVersion=1, target=alias, stages=rows)))
+        summary.write_text('')
+        output.write_text('')
+        subprocess.run([sys.executable, str(helper), 'publish', str(stage_evidence)],
+                       env=dict(env, TARGET_ALIAS=alias, RUNNER_OUTCOME=outcome, HUB_SETUP_FAILED=setup), check=True)
+        return dict(line.split('=', 1) for line in output.read_text().splitlines())['ci_outcome']
+    contract = [dict(name='check:ci', status='FAIL')]
+    assert classify(contract) == 'FAILED'
+    assert classify(contract, setup='true') == 'INFRASTRUCTURE_ERROR'
+    assert classify([dict(name='python-runtime', status='FAIL')], alias='repo-05') == 'INFRASTRUCTURE_ERROR'
+    assert classify(contract + [dict(name='lint', status='UNVERIFIED')]) == 'INFRASTRUCTURE_ERROR'
+    assert classify([dict(name='package-json', status='FAIL')]) == 'FAILED'
+    assert classify([dict(name='package-lock', status='FAIL')]) == 'FAILED'
+    assert classify([dict(name='relation-health', status='FAIL')], alias='repo-06') == 'FAILED'
+    assert classify([dict(name='portable-ci-entrypoint', status='FAIL')], alias='repo-04') == 'FAILED'
+
     ci_steps = workflow['jobs']['ci']['steps']
     final_gate = next(step for step in ci_steps if step['name'] == 'Fail workflow on Hub or unverified failure')
     assert "ci_outcome != 'FAILED'" in final_gate['if']

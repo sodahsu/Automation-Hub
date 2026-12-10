@@ -7,13 +7,14 @@ import sys
 
 CONTEXT = "automation-hub/private-ci"
 STAGES = set("""
-adapter package-json package-lock package-manager install local-git-baseline
+adapter python-runtime package-json package-lock package-manager install local-git-baseline
 unit-tests candidate-contract architecture-json architecture-doc openspec-strict
 python-deps skill-sync health-unit-tests metadata-normalizer vault-health followup-radar
 stale-fact-audit hub-drift index-drift relation-health memory-health source-link-format
 claim-harvest source-backlog portable-ci-entrypoint check:ci lint typecheck test build
 """.split())
-SETUP = set("package-json package-lock package-manager install local-git-baseline python-deps".split())
+SETUP = set("package-json package-lock package-manager install local-git-baseline python-deps python-runtime".split())
+CONTRACT_FAILURES = {"package-json", "package-lock", "check:ci", "portable-ci-entrypoint", "relation-health"}
 # Single source of required stages per alias (names only, public-safe).
 REQUIRED = {
     "repo-01": {"check:ci"},
@@ -188,6 +189,8 @@ def publish(path):
             result = "PASSED"
         elif outcome == "PASSED" and verified and not required <= passed and not failed and not unverified:
             result = "UNVERIFIED"
+        elif outcome == "FAILED" and failed and set(failed) <= CONTRACT_FAILURES and not unverified:
+            result = "FAILED"
         elif outcome == "UNVERIFIED" and not verified:
             result = "UNVERIFIED"
         diagnostic_path = os.environ.get("DIAGNOSTIC_FILE")

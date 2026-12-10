@@ -2,7 +2,7 @@
 
 ### Requirement: Bridge MUST 根據可信證據區分受測失敗與 Hub 故障
 
-Bridge **MUST** 以可信 Hub adapter 驗證的結構化證據及執行狀態判定結果，並保留必要 stage 規則與既有公開診斷和安全限制。assertion 證據僅限 Hub 自有 adapter 從受測輸出解析並驗證的結構化欄位；repo-04 `bridge-evidence.py extract-preflight` 的非空 `failedStages` 是首個登記來源。自由文字、exit code 與 target 自報 summary **MUST NOT** 作為 assertion；其他 alias 無登記來源時 **MUST** 維持 UNVERIFIED → INFRASTRUCTURE_ERROR。
+Bridge **MUST** 以可信 Hub adapter 驗證的結構化證據及執行狀態判定結果，並保留必要 stage 規則與既有公開診斷和安全限制。assertion 證據包含 Hub `run-ci.sh` 自身產生的契約 FAIL row（排除 Hub 環境失敗），及 Hub 自有 adapter 從受測輸出解析並驗證的結構化欄位，例如 repo-04 `bridge-evidence.py extract-preflight` 的非空 `failedStages`。自由文字、exit code 與 target 自報 summary **MUST NOT** 作為 assertion；沒有登記 assertion 時 **MUST** 維持 UNVERIFIED → INFRASTRUCTURE_ERROR。
 
 #### Scenario: 已證實受測檢查失敗
 
@@ -13,7 +13,7 @@ Bridge **MUST** 以可信 Hub adapter 驗證的結構化證據及執行狀態判
 
 #### Scenario: 證據不足或缺少必要檢查
 
-- **WHEN** 非零結果沒有可信 assertion，或必要檢查缺失、證據不完整、無效或衝突
+- **WHEN** 非零結果沒有可信 assertion，或必要檢查缺失但沒有已登記的契約 FAIL、證據不完整、無效或衝突
 - **THEN** Bridge **MUST NOT** 將其視為成功或憑非零退出碼判為受測 failure
 - **AND** 可回報時 **MUST** 寫入 `error`；未確定歸因期間 Bridge **MUST** fail closed
 
