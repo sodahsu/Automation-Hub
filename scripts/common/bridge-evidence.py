@@ -7,13 +7,14 @@ import sys
 
 CONTEXT = "automation-hub/private-ci"
 STAGES = set("""
-adapter package-json package-lock package-manager install local-git-baseline
+adapter python-runtime package-json package-lock package-manager install local-git-baseline
 unit-tests candidate-contract architecture-json architecture-doc openspec-strict
 python-deps skill-sync health-unit-tests metadata-normalizer vault-health followup-radar
 stale-fact-audit hub-drift index-drift relation-health memory-health source-link-format
 claim-harvest source-backlog portable-ci-entrypoint check:ci lint typecheck test build
 """.split())
-SETUP = set("package-json package-lock package-manager install local-git-baseline python-deps".split())
+SETUP = set("package-json package-lock package-manager install local-git-baseline python-deps python-runtime".split())
+CONTRACT_FAILURES = {"package-json", "package-lock", "check:ci", "portable-ci-entrypoint", "relation-health"}
 # Single source of required stages per alias (names only, public-safe).
 REQUIRED = {
     "repo-01": {"check:ci"},
@@ -188,7 +189,7 @@ def publish(path):
             result = "PASSED"
         elif outcome == "PASSED" and verified and not required <= passed and not failed and not unverified:
             result = "UNVERIFIED"
-        elif outcome == "FAILED" and failed and not SETUP.intersection(failed) and not unverified:
+        elif outcome == "FAILED" and failed and set(failed) <= CONTRACT_FAILURES and not unverified:
             result = "FAILED"
         elif outcome == "UNVERIFIED" and not verified:
             result = "UNVERIFIED"
@@ -198,10 +199,18 @@ def publish(path):
                 diagnostic = read_diagnostic(runner_file(diagnostic_path, expected=Path("ci-diagnostic.json")))
                 if diagnostic["classification"] == "CLIENT_PREFLIGHT_NONZERO":
                     preflight = read_preflight(diagnostic["preflight"])
-                    if preflight["failedStages"]:
+                    if (preflight["failedStages"] and outcome == "FAILED"
+                            and os.environ.get("HUB_SETUP_FAILED") != "true"
+                            and {stage["name"]: stage["status"] for stage in stages}.get("portable-ci-entrypoint") == "UNVERIFIED"
+                            and all(stage["status"] == "PASS" for stage in stages if stage["name"] == "install")
+                            and any(stage["name"] == "install" for stage in stages)
+                            and all(stage["status"] != "UNVERIFIED" for stage in stages if stage["name"] != "portable-ci-entrypoint")
+                            and not failed):
                         result = "FAILED"
             except (OSError, ValueError, TypeError, KeyError):
                 preflight = None
+        if os.environ.get("HUB_SETUP_FAILED") == "true":
+            result = "INFRASTRUCTURE_ERROR"
         if preflight:
             evidence = json.loads(path.read_text(encoding="utf-8"))
             evidence["portablePreflight"] = preflight

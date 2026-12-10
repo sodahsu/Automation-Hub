@@ -174,7 +174,11 @@ run_stage() {
     if [[ "$result" != "FAILED" ]]; then
       result="INFRASTRUCTURE_ERROR"
     fi
-    echo "::error title=Private CI stage unverified::${stage} returned exit code ${rc} without assertion evidence. Private command output was intentionally withheld from this public log."
+    if [[ "$result" == "FAILED" ]]; then
+      echo "::notice title=Private CI assertion failed::${stage} reported a validated failure. Private command output was intentionally withheld from this public log."
+    else
+      echo "::error title=Private CI stage unverified::${stage} returned exit code ${rc} without assertion evidence. Private command output was intentionally withheld from this public log."
+    fi
     rm -f "$log_file"
     overall_rc=$rc
     return "$rc"
@@ -215,7 +219,7 @@ if [[ "$target_alias" == "repo-05" ]]; then
   if ! resolve_python; then
     add_row "python-runtime" "FAIL (Python >= 3.10 required)"
     overall_rc=2
-    result="UNVERIFIED"
+    result="INFRASTRUCTURE_ERROR"
     write_summary
     exit "$overall_rc"
   fi
@@ -239,7 +243,7 @@ if [[ "$target_alias" == "repo-06" ]]; then
   if ! resolve_python; then
     add_row "python-runtime" "FAIL (Python >= 3.10 required)"
     overall_rc=2
-    result="UNVERIFIED"
+    result="INFRASTRUCTURE_ERROR"
     write_summary
     exit "$overall_rc"
   fi
@@ -292,7 +296,7 @@ if [[ "$target_alias" == "repo-03" ]]; then
   if [[ ! -f package.json ]]; then
     add_row "package-json" "FAIL (required file missing)"
     overall_rc=2
-    result="UNVERIFIED"
+    result="FAILED"
     write_summary
     exit "$overall_rc"
   fi
@@ -305,7 +309,7 @@ if [[ "$target_alias" == "repo-03" ]]; then
   if [[ ! -s package-lock.json ]]; then
     add_row "package-lock" "FAIL (required file missing or empty)"
     overall_rc=2
-    result="UNVERIFIED"
+    result="FAILED"
     write_summary
     exit "$overall_rc"
   fi
@@ -314,7 +318,7 @@ if [[ "$target_alias" == "repo-03" ]]; then
   if ! has_script "check:ci"; then
     add_row "check:ci" "FAIL (required script missing)"
     overall_rc=2
-    result="UNVERIFIED"
+    result="FAILED"
     write_summary
     exit "$overall_rc"
   fi
@@ -351,7 +355,7 @@ fi
 if [[ -z "$pm" || "$pm" == "ambiguous" ]]; then
   add_row "package-lock" "FAIL (missing or ambiguous lockfile)"
   overall_rc=2
-  result="UNVERIFIED"
+  result="FAILED"
   write_summary
   exit "$overall_rc"
 fi
@@ -414,13 +418,13 @@ if [[ "$target_alias" == "repo-04" ]]; then
     0) run_stage "$stage" bash -c "$portable_cmd" || true ;;
     10) add_row "$stage" "FAIL (target repository registry entry missing)"; overall_rc=1 ;;
     11) add_row "$stage" "FAIL (portableCiEntrypoint missing or invalid)"; overall_rc=1 ;;
-    12) add_row "$stage" "FAIL (target repository slug unavailable)"; overall_rc=1 ;;
+    12) add_row "$stage" "UNVERIFIED (target repository slug unavailable)"; overall_rc=1 ;;
     *) add_row "$stage" "UNVERIFIED (registry could not be read)"; overall_rc=1 ;;
   esac
   if (( resolve_rc != 0 )); then
-    result="UNVERIFIED"
-    if (( resolve_rc != 10 && resolve_rc != 11 )); then
-      result="INFRASTRUCTURE_ERROR"
+    result="INFRASTRUCTURE_ERROR"
+    if (( resolve_rc == 10 || resolve_rc == 11 )); then
+      result="FAILED"
     fi
   fi
   write_summary
