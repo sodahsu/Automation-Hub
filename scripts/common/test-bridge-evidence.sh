@@ -208,7 +208,7 @@ with tempfile.TemporaryDirectory() as directory:
     summary.write_text('')
     output.write_text('')
     subprocess.run([sys.executable, str(helper), 'publish', str(repo04_evidence)],
-                   env=dict(env, TARGET_ALIAS='repo-04', RUNNER_OUTCOME='INFRASTRUCTURE_ERROR',
+                   env=dict(env, TARGET_ALIAS='repo-04', RUNNER_OUTCOME='FAILED',
                             DIAGNOSTIC_FILE=str(diagnostic), HUB_SETUP_FAILED='false'), check=True)
     assert 'repo-04: FAILED' in summary.read_text(), summary.read_text()
     assert 'Portable preflight failed stages: package manager.' in summary.read_text()
@@ -218,6 +218,22 @@ with tempfile.TemporaryDirectory() as directory:
     assert published['portablePreflight'] == dict(failedStages=['package manager'],
                                                    counts={'pass': 2, 'warn': 0, 'fail': 1, 'skip': 0})
     assert marker not in summary.read_text() + repo04_evidence.read_text(encoding='utf-8')
+
+    # A Hub failure or conflicting runner outcome must override the same assertion.
+    for runner_outcome, setup_failed in [('FAILED', 'true'), ('INFRASTRUCTURE_ERROR', 'false')]:
+        repo04_evidence.write_text(json.dumps(dict(schemaVersion=1, target='repo-04', stages=[
+            dict(name='install', status='PASS'), dict(name='portable-ci-entrypoint', status='UNVERIFIED')])))
+        summary.write_text('')
+        output.write_text('')
+        subprocess.run([sys.executable, str(helper), 'publish', str(repo04_evidence)],
+                       env=dict(env, TARGET_ALIAS='repo-04', RUNNER_OUTCOME=runner_outcome,
+                                DIAGNOSTIC_FILE=str(diagnostic), HUB_SETUP_FAILED=setup_failed), check=True)
+        assert 'ci_outcome=INFRASTRUCTURE_ERROR' in output.read_text()
+    ci_steps = workflow['jobs']['ci']['steps']
+    final_gate = next(step for step in ci_steps if step['name'] == 'Fail workflow on Hub or unverified failure')
+    assert "ci_outcome != 'FAILED'" in final_gate['if']
+    report_script = workflow['jobs']['report']['steps'][-1]['run']
+    assert '"${CI_OUTCOME}" == "FAILED" && "${CI_RESULT}" == "success"' in report_script
 
     # Enforce phase: missing required stages downgrade passing evidence.
     source_text = helper.read_text()
@@ -306,7 +322,7 @@ with tempfile.TemporaryDirectory() as directory:
     expect_no_warning('repo-06', dict(full06, **{'stale-fact-audit': 'ADVISORY', 'claim-harvest': 'SKIP',
                                                    'source-backlog': 'SKIP', 'python-deps': 'PASS'}))
     # FAILED and infrastructure results never gain a warning.
-    expect_no_warning('repo-05', dict(full05, **{'unit-tests': 'FAIL'}), 'FAILED', 'FAILED')
+    expect_no_warning('repo-05', dict(full05, **{'unit-tests': 'FAIL'}), 'FAILED', 'INFRASTRUCTURE_ERROR')
 
     detector = yaml.safe_load((root / '.github/workflows/detect-private-changes.yml').read_text())
     detector_body = detector['jobs']['detect']['steps'][0]['run']

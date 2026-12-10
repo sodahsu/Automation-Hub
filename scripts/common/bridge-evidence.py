@@ -188,8 +188,6 @@ def publish(path):
             result = "PASSED"
         elif outcome == "PASSED" and verified and not required <= passed and not failed and not unverified:
             result = "UNVERIFIED"
-        elif outcome == "FAILED" and failed and not SETUP.intersection(failed) and not unverified:
-            result = "FAILED"
         elif outcome == "UNVERIFIED" and not verified:
             result = "UNVERIFIED"
         diagnostic_path = os.environ.get("DIAGNOSTIC_FILE")
@@ -198,10 +196,18 @@ def publish(path):
                 diagnostic = read_diagnostic(runner_file(diagnostic_path, expected=Path("ci-diagnostic.json")))
                 if diagnostic["classification"] == "CLIENT_PREFLIGHT_NONZERO":
                     preflight = read_preflight(diagnostic["preflight"])
-                    if preflight["failedStages"]:
+                    if (preflight["failedStages"] and outcome == "FAILED"
+                            and os.environ.get("HUB_SETUP_FAILED") != "true"
+                            and {stage["name"]: stage["status"] for stage in stages}.get("portable-ci-entrypoint") == "UNVERIFIED"
+                            and all(stage["status"] == "PASS" for stage in stages if stage["name"] == "install")
+                            and any(stage["name"] == "install" for stage in stages)
+                            and all(stage["status"] != "UNVERIFIED" for stage in stages if stage["name"] != "portable-ci-entrypoint")
+                            and not failed):
                         result = "FAILED"
             except (OSError, ValueError, TypeError, KeyError):
                 preflight = None
+        if os.environ.get("HUB_SETUP_FAILED") == "true":
+            result = "INFRASTRUCTURE_ERROR"
         if preflight:
             evidence = json.loads(path.read_text(encoding="utf-8"))
             evidence["portablePreflight"] = preflight

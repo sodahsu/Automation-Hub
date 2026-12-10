@@ -16,6 +16,8 @@
 - [ ] 檢查舊版 Ai-agent 對 pending 的精確跳過，以及終態 success 與真正 CI failure/error 的行為；另驗證 GitHub 原生 merge 狀態。
 - [ ] 執行相關離線測試、安全檢查與 OpenSpec strict validation，記錄結果。
 
+- [ ] Ai-agent 端跟進：排除 dispatch success 作為 CI 結果，避免真正 CI context 缺失時誤判 READY。
+
 ## 合併後觀察
 
 - [ ] 觀察至少一輪六 alias regression、detector 週期及可安全驗證的 PR 成功／受測失敗／Hub 失敗；記錄 sanitized evidence 和 run 結論，不洩漏私有識別資訊。

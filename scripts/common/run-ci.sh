@@ -174,7 +174,11 @@ run_stage() {
     if [[ "$result" != "FAILED" ]]; then
       result="INFRASTRUCTURE_ERROR"
     fi
-    echo "::error title=Private CI stage unverified::${stage} returned exit code ${rc} without assertion evidence. Private command output was intentionally withheld from this public log."
+    if [[ "$result" == "FAILED" ]]; then
+      echo "::notice title=Private CI assertion failed::${stage} reported a validated failure. Private command output was intentionally withheld from this public log."
+    else
+      echo "::error title=Private CI stage unverified::${stage} returned exit code ${rc} without assertion evidence. Private command output was intentionally withheld from this public log."
+    fi
     rm -f "$log_file"
     overall_rc=$rc
     return "$rc"

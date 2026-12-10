@@ -300,6 +300,7 @@ jobs:
           package-manager-cache: false
 
       - name: Install lsof for repository-native CI
+        id: install_lsof
         run: |
           set -Eeuo pipefail
 
@@ -346,7 +347,7 @@ jobs:
           TARGET_ALIAS: ${{ matrix.target }}
           RUN_MODE: ${{ needs.resolve.outputs.mode }}
           DIAGNOSTIC_FILE: ${{ runner.temp }}/ci-diagnostic.json
-          HUB_SETUP_FAILED: ${{ steps.preflight.outcome == 'failure' || steps.checkout_target.outcome == 'failure' || steps.setup_node_05.outcome == 'failure' || steps.setup_node.outcome == 'failure' }}
+          HUB_SETUP_FAILED: ${{ steps.preflight.outcome == 'failure' || steps.checkout_target.outcome == 'failure' || steps.setup_node_05.outcome == 'failure' || steps.setup_node.outcome == 'failure' || steps.install_lsof.outcome == 'failure' }}
         run: |
           set -Eeuo pipefail
 
@@ -383,8 +384,8 @@ jobs:
           rm -f "${RUNNER_TEMP}/ci-diagnostic.json"
           rm -f "${RUNNER_TEMP}"/automation-hub-*.log "${RUNNER_TEMP}/ci-summary.md" "${RUNNER_TEMP}/automation-hub-git-askpass.sh" 2>/dev/null || true
 
-      - name: Fail workflow when private CI failed
-        if: ${{ always() && steps.publish.outputs.ci_outcome != 'PASSED' }}
+      - name: Fail workflow on Hub or unverified failure
+        if: ${{ always() && steps.publish.outputs.ci_outcome != 'PASSED' && steps.publish.outputs.ci_outcome != 'FAILED' }}
         run: |
           echo "::error title=Private CI did not pass::See the sanitized summary for the result."
           exit 1
@@ -426,7 +427,7 @@ jobs:
 
           state="error"
           description="Public CI INFRASTRUCTURE_ERROR"
-          if [[ "${CI_OUTCOME}" == "FAILED" && "${CI_RESULT}" == "failure" ]]; then
+          if [[ "${CI_OUTCOME}" == "FAILED" && "${CI_RESULT}" == "success" ]]; then
             state="failure"
             description="Public CI FAILED"
           elif [[ "${CI_OUTCOME}" == "UNVERIFIED" && "${CI_RESULT}" == "failure" ]]; then
@@ -463,7 +464,7 @@ jobs:
           owns_claim="$(python3 scripts/common/bridge-evidence.py report "${lookup_file}" "${HEAD_SHA}" "${TARGET_URL}")"
           if [[ "${owns_claim}" != "true" ]]; then
             echo "SKIP — this attempt does not own a pending status." >> "${GITHUB_STEP_SUMMARY}"
-            exit 0
+            exit 1
           fi
 
           payload="$(jq -cn --arg state "${state}" --arg desc "${description:0:140}" --arg url "${TARGET_URL}" \
@@ -485,4 +486,3 @@ jobs:
             echo "::error title=Status write failed::Unable to write ${state} status (HTTP ${http_code})."
             exit 1
           fi
-
