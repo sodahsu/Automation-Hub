@@ -62,6 +62,20 @@ with tempfile.TemporaryDirectory() as directory:
     assert "needs.resolve.outputs.claimed_attempt == format('{0}', github.run_attempt)" in workflow['jobs']['ci']['if']
     assert "needs.resolve.outputs.claimed_attempt == format('{0}', github.run_attempt)" in workflow['jobs']['report']['if']
 
+    # Execute the actual report guard for a non-owner and verify it stops before writing a status.
+    report_step = next(step for step in workflow['jobs']['report']['steps']
+                       if step.get('name') == 'Write final commit status')
+    report_script = report_step['run']
+    start = report_script.index('if [[ "${owns_claim}" != "true" ]]; then')
+    end = report_script.index('\nfi', start) + len('\nfi')
+    guard = report_script[start:end]
+    guard_summary = temp / 'non-owner-summary'
+    guard_result = subprocess.run(['bash', '-c', guard + '\necho unexpected-status-write'],
+                                  env=dict(os.environ, owns_claim='false', GITHUB_STEP_SUMMARY=str(guard_summary)),
+                                  capture_output=True, text=True)
+    assert guard_result.returncode == 0 and not guard_result.stdout, guard_result
+    assert 'SKIP — this attempt does not own a pending status.' in guard_summary.read_text()
+
     # Exercise simultaneous contenders under the workflow's serialization contract.
     import concurrent.futures
     import threading

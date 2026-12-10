@@ -464,7 +464,7 @@ jobs:
           owns_claim="$(python3 scripts/common/bridge-evidence.py report "${lookup_file}" "${HEAD_SHA}" "${TARGET_URL}")"
           if [[ "${owns_claim}" != "true" ]]; then
             echo "SKIP — this attempt does not own a pending status." >> "${GITHUB_STEP_SUMMARY}"
-            exit 1
+            exit 0
           fi
 
           payload="$(jq -cn --arg state "${state}" --arg desc "${description:0:140}" --arg url "${TARGET_URL}" \
