@@ -1,3 +1,5 @@
+> 註：本 change 的 spec delta 已在 2026-12-13 隨 Hub PR #67 同步進 `openspec/specs/private-change-detection/spec.md`，程式也已 enforce。6.1–6.3 完成後歸檔時，改用 `openspec archive strengthen-bridge-eligibility --skip-specs --yes`，避免重複套用。
+
 # Tasks: strengthen-bridge-eligibility
 
 ## 1. 基準與盤點（改動前）
