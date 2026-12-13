@@ -43,7 +43,10 @@
 - Change 的必要 task、驗證與 review 全部完成後，必須立即歸檔，不長期留在 active 區。
 - 歸檔目的地為 `openspec/changes/archive/`。
 - 歸檔前不得為了「看起來完成」而把沒有證據的 task 勾成完成。
-- 若仍有 runtime observation、security review、strict validation 或其他 acceptance item 未完成，change 必須繼續留在 active 區。
+- 實作已合併且自動驗證通過後，下列「合併後」項目可依 Ai-agent `openspec-first-delivery` 移到追蹤票再歸檔：runtime observation（合併後觀察）、使用者驗收（實機、跨機、人工或視覺審查）、上線驗證。
+- 移出的 task 在 `tasks.md` 改寫成 `- [x] 已移至 <追蹤票>：<原項目>`，只表示「已轉交追蹤」，不得聲稱驗收已通過；追蹤票須列出該項目。
+- 若 security review、strict validation、release-blocking 項目（含 fail-closed 閘門、branch protection 放行等防止誤放行的驗收）或其他必要 acceptance 未完成，change 仍必須繼續留在 active 區，不得移到追蹤票。
+- 分類有疑義時，視為不可移出，留在 active 區並詢問使用者。
 - 歸檔後保留 proposal、design、tasks、review、spec 與驗證紀錄，作為歷史決策證據。
 
 

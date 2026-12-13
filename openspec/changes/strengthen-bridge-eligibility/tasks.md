@@ -33,16 +33,16 @@
 
 ## 6. 使用者端線上驗證（merge 後，需使用者執行）
 
-- [x] 已移至 sodahsu/Ai-agent#1448 追蹤：6.1 repo-06 PR 模式：以實際 PR head SHA dispatch，確認 pending 與最終 status 寫回同一 SHA。
-- [x] 已移至 sodahsu/Ai-agent#1448 追蹤：6.2 取消後 pending 不被當成通過：中途取消 report，確認 status 停在 pending，且分支保護或人工檢查不放行。
-- [x] 已移至 sodahsu/Ai-agent#1448 追蹤：6.3 重複 dispatch：對同一 alias／SHA 連續 dispatch 兩次，確認第二次不執行目標、不改寫 status。
+- [ ] 6.1 repo-06 PR 模式：以實際 PR head SHA dispatch，確認 pending 與最終 status 寫回同一 SHA。
+- [ ] 6.2 取消後 pending 不被當成通過：中途取消 report，確認 status 停在 pending，且分支保護或人工檢查不放行。
+- [ ] 6.3 重複 dispatch：對同一 alias／SHA 連續 dispatch 兩次，確認第二次不執行目標、不改寫 status。
 - [x] 6.4 Warning 期至少一輪六倉 regression 與一個 detector 週期，記錄 summary 中缺口計數皆為 0，再進 enforce 期。
 - [x] 6.5 Enforce 後六倉 regression 的必要 stage 全部 PASS；與 1.1 的六 alias stage/status 基準相同（並與 #48 合併後 run 相同，見 `evidence/enforce-46575187910/verification-2026-12-01.md`）。
 
 ## 7. 審查與歸檔
 
 - [x] 7.1 由使用者批准的獨立 review（機器證據＋使用者批准；不自動派審查代理）；審查結論與限制見 `evidence/independent-review-7-1.md`。
-- [x] 已移至 sodahsu/Ai-agent#1448 追蹤：7.2 在 6 的線上驗證與 7.1 完成前，本 change 保持 active，不歸檔、不把沒有證據的項目勾成完成。
+- [ ] 7.2 在 6 的線上驗證與 7.1 完成前，本 change 保持 active，不歸檔、不把沒有證據的項目勾成完成。
 
 ## 驗證紀錄（2026-11-30）
 
