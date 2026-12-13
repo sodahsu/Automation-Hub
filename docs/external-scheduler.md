@@ -117,7 +117,7 @@ External scheduler 已於 2026-09-25 完成完整鏈路驗證，GitHub 原生 `s
 
 ### 為什麼需要外部排程
 
-`claude-0700-wake.yml` 的 GitHub `schedule` 實測不準：2026-09-29 到 2026-10-23 共 25 筆 schedule run，建立時間落在台北 08:28–11:15，比 07:00 晚 1 小時 28 分到 4 小時 15 分（逐筆資料見 `openspec/changes/claude-0700-minimal-wake/evidence/scheduled-runs-2026-10-23.md`）。cron 與 `timezone` 沒有寫錯，延遲在 GitHub 一側。因此 07:00 改由 cron-job.org 以 `workflow_dispatch` 觸發為主，GitHub `schedule` 保留為備援。
+`claude-0700-wake.yml` 的 GitHub `schedule` 實測不準：2026-09-29 到 2026-10-23 共 25 筆 schedule run，建立時間落在台北 08:28–11:15，比 07:00 晚 1 小時 28 分到 4 小時 15 分（逐筆資料見 `openspec/changes/archive/2026-12-13-claude-0700-minimal-wake/evidence/scheduled-runs-2026-10-23.md`）。cron 與 `timezone` 沒有寫錯，延遲在 GitHub 一側。因此 07:00 改由 cron-job.org 以 `workflow_dispatch` 觸發為主，GitHub `schedule` 保留為備援。
 
 備援的冪等防呆（`scripts/wake/wake-guard.sh`）：`schedule` 觸發時，若同一個台北日期已有一次「呼叫 Claude 的 step 成功」的 run，就 `SKIP`，不再呼叫 Claude；查不到歷史時 fail closed（不喚醒、run 紅燈）。`workflow_dispatch` 不受防呆限制。
 

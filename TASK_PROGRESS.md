@@ -7,7 +7,7 @@
 
 ## Resume Here
 
-- `task/34-enforce-eligibility`：PR #47 已合併；6.5 六倉 regression 證據已由 PR #49 收入 main，7.1 獨立 review 已採納，見 `openspec/changes/strengthen-bridge-eligibility/evidence/independent-review-7-1.md`。6.1／6.2／6.3 尚未驗證，change 維持 active、不歸檔。
+- `task/34-enforce-eligibility`：PR #47 已合併；6.5 六倉 regression 證據已由 PR #49 收入 main，7.1 獨立 review 已採納，見 `openspec/changes/archive/2026-12-13-strengthen-bridge-eligibility/evidence/independent-review-7-1.md`。6.1／6.2／6.3 尚未驗證，已移至 sodahsu/Ai-agent#1448 追蹤。
 - 目前 owner：Automation-Hub 的 public CI / private-repo orchestration。
 - ACTIVE：0。
 - WAITING-HUMAN：`claude-0700-minimal-wake`（見下方「進行中：claude-0700-minimal-wake」）。`claude-window-trigger` 已於 2026-10-23 撤銷（dropped）並歸檔，workflow 與文件已刪除；`align-external-scheduler-to-15m` 已於 2026-10-23 被 `detector-cadence-5m` 取代並歸檔。
@@ -49,8 +49,8 @@ Hub repo 本身不修改 workflow；目標私有 repo #543 / Automation-Hub run 
 
 ### 進行中：claude-0700-minimal-wake（07:00 喚醒改由外部排程為主）
 
-- 2026-10-23 使用者授權主代理裁決，change：`openspec/changes/claude-0700-minimal-wake/`（分支 `task/detector-cadence-5m`，與 `detector-cadence-5m` 同一條分支）。
-- 起因：GitHub `schedule` 25 筆（2026-09-29 至 2026-10-23）實測落在台北 08:28–11:15，比 07:00 晚 1 小時 28 分至 4 小時 15 分；cron 與 `timezone: Asia/Taipei` 沒有寫錯。證據：`openspec/changes/claude-0700-minimal-wake/evidence/scheduled-runs-2026-10-23.md`。
+- 2026-10-23 使用者授權主代理裁決，change：`openspec/changes/archive/2026-12-13-claude-0700-minimal-wake/`（分支 `task/detector-cadence-5m`，與 `detector-cadence-5m` 同一條分支）。
+- 起因：GitHub `schedule` 25 筆（2026-09-29 至 2026-10-23）實測落在台北 08:28–11:15，比 07:00 晚 1 小時 28 分至 4 小時 15 分；cron 與 `timezone: Asia/Taipei` 沒有寫錯。證據：`openspec/changes/archive/2026-12-13-claude-0700-minimal-wake/evidence/scheduled-runs-2026-10-23.md`。
 - 已做（待 PR 合併）：`claude-0700-wake.yml` 加冪等防呆 step（`scripts/wake/wake-guard.sh`，只擋 `schedule`；當日已有「呼叫 Claude 的 step 成功」的 run 就 SKIP；查詢失敗 fail closed），權限加 `actions: read`；本機 stub 測試 `bash scripts/wake/test-wake-guard.sh` 通過。
 - 待辦（使用者）：PR 合併**之後**，依 `docs/external-scheduler.md`「07:00 Claude wake job」建立專用 token 與 cron-job.org 07:00 job；連續 3 天確認 `workflow_dispatch` run 在 07:00 ± 5 分鐘建立。另有 OAuth 帳號身分確認（5.1）與 usage window 觀察（8.1、8.2）。完整清單見該 change `tasks.md` 檔尾。
 - 合併前不要建立外部排程：`main` 上的舊 workflow 沒有防呆，會與 `schedule` 重複喚醒。

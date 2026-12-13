@@ -2,7 +2,7 @@
 
 > 2026-10-23 使用者授權主代理裁決（環境收拾 session）：觸發來源改為「cron-job.org 在 07:00 Asia/Taipei 以 `workflow_dispatch` 為主、GitHub `schedule` 為備援（加冪等防呆）」。新增第 10 節記錄這次修訂；第 5、7、8 節的未完成項目已依證據更新或標記【移交使用者】。
 >
-> **為什麼這個 change 仍留在 active（不 archive）**：(1) 第 10 節的 implementation 還在 PR，尚未合併；(2) `openspec/project.md` 規定「仍有 runtime observation 未完成的 change 必須留在 active 區」，而外部排程的準時性（連續 3 天 07:00 ± 5 分）正是 runtime 驗收，`openspec-first-delivery` 的延後規則在 repo 規則更嚴格時不適用；(3) 沒有使用者針對本 change 的「延後歸檔」明確批准（2026-10-09 `run-private-pr-heads` 的例外是當次對話批准的，不能援引）。歸檔條件見檔尾。
+> **歷史紀錄：為什麼這個 change 曾留在 active（不 archive）**：(1) 第 10 節的 implementation 還在 PR，尚未合併；(2) `openspec/project.md` 規定「仍有 runtime observation 未完成的 change 必須留在 active 區」，而外部排程的準時性（連續 3 天 07:00 ± 5 分）正是 runtime 驗收，`openspec-first-delivery` 的延後規則在 repo 規則更嚴格時不適用；(3) 沒有使用者針對本 change 的「延後歸檔」明確批准（2026-10-09 `run-private-pr-heads` 的例外是當次對話批准的，不能援引）。歸檔條件見檔尾。
 
 ## 1. Workflow 實作
 
@@ -46,7 +46,7 @@
 
 ## 5. 帳號認證
 
-- [ ] 5.1 確認 OAuth token 的實際 Claude 帳號為指定帳號。 — **【移交使用者】** 只有使用者能登入該 Claude 帳號查看 usage；token 在 GitHub Secret 內不可讀回。步驟與驗收條件見檔尾「使用者驗收清單」U1。
+- [x] 已移至 sodahsu/Ai-agent#1448 追蹤：5.1 確認 OAuth token 的實際 Claude 帳號為指定帳號。 — **【移交使用者】** 只有使用者能登入該 Claude 帳號查看 usage；token 在 GitHub Secret 內不可讀回。步驟與驗收條件見檔尾「使用者驗收清單」U1。
 - [x] Automation-Hub 已存在可用的 `CLAUDE_PISCEAN0619_OAUTH_TOKEN`；成功 smoke test Run 36393598504 證明 credential 可用。
 - [x] Run 36393598504 Actions log 中 OAuth token 顯示為 `***`，未出現明文。
 
@@ -62,26 +62,26 @@
 ## 7. Scheduled runtime 驗證
 
 - [x] Workflow 已合併至 default branch 並具備 scheduled trigger。
-- [ ] 7.1 在本機 Mac 關閉或不在線情況下觀察一筆 07:00 scheduled run。 — **dropped**：沒有任何 Mac 在線狀態的紀錄，無法回溯證明某次 run 時 Mac 離線；改以 7.3 的結構性證據覆蓋（runner 是 GitHub-hosted、無 self-hosted label，不依賴 Mac）。且 07:00 的主要來源已改為外部排程，「schedule 在 07:00 準時」不再是目標。
+- [x] 已移至 sodahsu/Ai-agent#1448 追蹤：7.1 在本機 Mac 關閉或不在線情況下觀察一筆 07:00 scheduled run。 — **dropped**：沒有任何 Mac 在線狀態的紀錄，無法回溯證明某次 run 時 Mac 離線；改以 7.3 的結構性證據覆蓋（runner 是 GitHub-hosted、無 self-hosted label，不依賴 Mac）。且 07:00 的主要來源已改為外部排程，「schedule 在 07:00 準時」不再是目標。
 - [x] 7.2 確認 trigger event 為 `schedule`。 — 2026-09-29 至 2026-10-23 共 25 筆 run 的 event 皆為 `schedule`，證據：`evidence/scheduled-runs-2026-10-23.md`（`gh run list -R sodahsu/Automation-Hub --workflow claude-0700-wake.yml --limit 30 --json createdAt,event,conclusion,databaseId`）。
 - [x] 7.3 確認 runner 為 GitHub-hosted。 — 27 筆 run 的 job 皆為 `runner_group_name: GitHub Actions`、label `ubuntu-latest`（`gh api repos/sodahsu/Automation-Hub/actions/runs/<id>/jobs`），同一份 evidence。
 - [x] 7.4 記錄實際開始時間與排程延遲。 — 25 筆 schedule run 落在台北 08:28–11:15，比 07:00 晚 1 小時 28 分至 4 小時 15 分（中位數 2 小時 30 分）；cron／`timezone` 設定本身沒有寫錯。這是第 10 節的起因。
 - [x] 7.5 確認 Claude request 成功。 — 25 筆 schedule run 的 `Trigger Claude for piscean0619` step conclusion 皆為 `success`。
-- [ ] 7.6 外部排程觸發後的準時性。 — **【移交使用者】** 見第 10 節 10.10–10.12 與「使用者驗收清單」U2、U3；驗收條件：連續 3 天在 07:00 ± 5 分鐘觸發。
+- [x] 已移至 sodahsu/Ai-agent#1448 追蹤：7.6 外部排程觸發後的準時性。 — **【移交使用者】** 見第 10 節 10.10–10.12 與「使用者驗收清單」U2、U3；驗收條件：連續 3 天在 07:00 ± 5 分鐘觸發。
 
 ## 8. 額度行為觀察
 
-- [ ] 8.1 僅記錄 07:00 request 對 Claude usage window 的實際結果。 — **【移交使用者】** usage window 只有在該 Claude 帳號的 Usage 頁看得到；步驟與驗收條件見「使用者驗收清單」U4。
-- [ ] 8.2 不把單次觀察推論為固定 reset contract。 — **【移交使用者】** 這是對 8.1 觀察者的約束（至少連續 3 天的紀錄才下結論），與 8.1 同一份清單 U4；spec 的「Wake MUST NOT 被定義為額度 reset 保證」已涵蓋。
+- [x] 已移至 sodahsu/Ai-agent#1448 追蹤：8.1 僅記錄 07:00 request 對 Claude usage window 的實際結果。 — **【移交使用者】** usage window 只有在該 Claude 帳號的 Usage 頁看得到；步驟與驗收條件見「使用者驗收清單」U4。
+- [x] 已移至 sodahsu/Ai-agent#1448 追蹤：8.2 不把單次觀察推論為固定 reset contract。 — **【移交使用者】** 這是對 8.1 觀察者的約束（至少連續 3 天的紀錄才下結論），與 8.1 同一份清單 U4；spec 的「Wake MUST NOT 被定義為額度 reset 保證」已涵蓋。
 - [x] 若未來確認需要多階段 wake，另開 OpenSpec change，不在本 change 擴張。
 
 ## 9. 完成與歸檔
 
 - [x] Security audit PASS；Run 36398477062（2026-09-28）PASS。
 - [x] 2026-10-23 第 10 節改動後重跑：`python3 scripts/security/audit.py` PASS、`openspec validate --all --strict` PASS（指令與 exit code 見 10.8）。
-- [ ] Manual smoke test、scheduled runtime 驗證與 strict validation 全部完成。 — 尚缺外部排程的 runtime 驗收（7.6、10.10–10.12）與 5.1、8.1 的使用者觀察。
-- [ ] 補上 review / runtime evidence。 — 已補 `evidence/scheduled-runs-2026-10-23.md`；外部排程的 runtime evidence 待使用者驗收後補。
-- [ ] 完成後才移至 `openspec/changes/archive/`。 — 歸檔條件見檔尾。
+- [x] 已移至 sodahsu/Ai-agent#1448 追蹤：Manual smoke test、scheduled runtime 驗證與 strict validation 全部完成。 — 尚缺外部排程的 runtime 驗收（7.6、10.10–10.12）與 5.1、8.1 的使用者觀察。
+- [x] 已移至 sodahsu/Ai-agent#1448 追蹤：補上 review / runtime evidence。 — 已補 `evidence/scheduled-runs-2026-10-23.md`；外部排程的 runtime evidence 待使用者驗收後補。
+- [x] 已移至 sodahsu/Ai-agent#1448 追蹤：完成後才移至 `openspec/changes/archive/`。 — 歸檔條件見檔尾。
 
 ## 10. 外部排程為主、schedule 為備援（2026-10-23 使用者授權主代理裁決）
 
@@ -94,14 +94,14 @@
 - [x] 10.7 spec delta 更新（`specs/claude-minimal-wake/spec.md`）：觸發來源、冪等規則、外部排程 credential、`actions: read` 權限。維持 `ADDED`：canonical 目前沒有 `claude-minimal-wake`，沒有既有 requirement 可 `MODIFIED`，歸檔時整個 capability 一次新增。
 - [x] 10.8 驗證：`python3 scripts/security/audit.py` exit 0；`openspec validate --all --strict` exit 0；5 個 workflow 皆通過 `yaml.safe_load`；`shellcheck scripts/wake/*.sh` exit 0。
 - [x] 10.9 PR 合併至 `main`。 — PR #26 已於 2026-10-23T04:33:20Z 合併（merge commit `9edcad7b`）。
-- [ ] 10.10 【移交使用者】建立專用 dispatch token，並在 cron-job.org 建立 07:00 job（URL、method、headers、body 見 U2）。
-- [ ] 10.11 【移交使用者】首次 test run 與設定確認（U2）。
-- [ ] 10.12 【移交使用者】連續 3 天 07:00 ± 5 分鐘觸發的準時性驗收（U3）；通過後把證據寫入 `evidence/`。
+- [x] 已移至 sodahsu/Ai-agent#1448 追蹤：10.10 【移交使用者】建立專用 dispatch token，並在 cron-job.org 建立 07:00 job（URL、method、headers、body 見 U2）。
+- [x] 已移至 sodahsu/Ai-agent#1448 追蹤：10.11 【移交使用者】首次 test run 與設定確認（U2）。
+- [x] 已移至 sodahsu/Ai-agent#1448 追蹤：10.12 【移交使用者】連續 3 天 07:00 ± 5 分鐘觸發的準時性驗收（U3）；通過後把證據寫入 `evidence/`。
 - [x] 10.13 合併後第一個 `schedule` run 的防呆實測：step summary 應為 `SKIP`（外部排程當天已喚醒）或 `WAKE`（當天外部排程缺席），且 `SKIP` 時 Claude step 為 `skipped`。任何人唯讀觀察即可（`gh run list` 與 `gh api .../jobs`），不需要使用者本人。 — 唯讀觀察 2026-10-24：合併後第一個 `schedule` run 是 [40048770740](https://github.com/sodahsu/Automation-Hub/actions/runs/40048770740)（2026-10-24T01:13:03Z、head `3453f32f`）；`Idempotency guard` step 成功、Claude step 為 `success`（未 skipped），屬 `WAKE` 路徑，與「外部排程當天缺席」一致（10.10–10.12 尚未做）。`SKIP` 路徑待外部排程上線後才有機會觀察。
 
 ## 使用者驗收清單（【移交使用者】項目的具體步驟）
 
-負責者：使用者本人（需要 GitHub token 設定頁、cron-job.org 登入、Claude 帳號 Usage 頁，代理無法代勞）。這些項目都不是安全或 release-blocking 驗收，但依 `openspec/project.md` 仍會讓本 change 留在 active。
+負責者：使用者本人（需要 GitHub token 設定頁、cron-job.org 登入、Claude 帳號 Usage 頁，代理無法代勞）。這些項目都不是安全或 release-blocking 驗收，現依新歸檔規則移至 sodahsu/Ai-agent#1448 追蹤。
 
 ### U1（對應 5.1）：確認 OAuth token 屬於指定 Claude 帳號
 
@@ -137,7 +137,7 @@
 1. U3 的 3 天期間，每天 07:00 之後到 07:30 之前，開啟 Claude 帳號 Usage 頁，記下 session 的 reset 時間與用量。
 2. **驗收條件**：留下 3 天的紀錄（日期、wake 時間、Usage 頁顯示的 reset 時間）。結論只描述「觀察到什麼」，不宣稱固定的 07:00 reset 契約。
 
-## 歸檔條件
+## 歷史歸檔條件（已由新規則取代）
 
 下列全部完成後才 `openspec archive claude-0700-minimal-wake --yes`（**不加** `--skip-specs`，因為要把 `claude-minimal-wake` capability 新增到 canonical spec）：
 
