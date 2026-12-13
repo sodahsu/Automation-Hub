@@ -8,5 +8,5 @@
 
 ## 合併後觀察
 
-- [ ] 觀察至少一輪六 alias regression、detector 週期及可安全驗證的 PR 成功／受測失敗／Hub 失敗；記錄 sanitized evidence 和 run 結論，不洩漏私有識別資訊。
-- [ ] 依觀察結果完成 review 或回滾，未完成的驗收不得勾選或歸檔。
+- [x] 已移至 sodahsu/Ai-agent#1448 追蹤：觀察至少一輪六 alias regression、detector 週期及可安全驗證的 PR 成功／受測失敗／Hub 失敗；記錄 sanitized evidence 和 run 結論，不洩漏私有識別資訊。
+- [x] 已移至 sodahsu/Ai-agent#1448 追蹤：依觀察結果完成 review 或回滾，未完成的驗收不得勾選或歸檔。

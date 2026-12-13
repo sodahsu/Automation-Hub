@@ -43,6 +43,6 @@
 - `scripts/wake/wake-guard.sh`、`scripts/wake/test-wake-guard.sh`: 冪等防呆與其本機測試。
 - `docs/external-scheduler.md`: 07:00 外部排程 job 的設定與驗收。
 - cron-job.org 與專用 dispatch token：由使用者建立（不在 repo 內，tasks 第 10 節）。
-- `openspec/changes/claude-0700-minimal-wake/`: 定義行為、權限、安全邊界與驗收項目。
+- `openspec/changes/archive/2026-12-13-claude-0700-minimal-wake/`: 定義行為、權限、安全邊界與驗收項目。
 - GitHub Actions repository secret：需要 `CLAUDE_PISCEAN0619_OAUTH_TOKEN`。
 - 不影響六個 private repositories、既有 private CI bridge、Orca 或本機排程。

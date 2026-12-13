@@ -94,6 +94,12 @@ Detector **MUST NOT** 將 private commit SHA、真實 repository mapping 或 pri
 
 Detector **MUST** 對 repo-01～repo-06 的 open、非 Draft PR，在每次掃描依 alias／完整 head SHA 去重，且僅在該 SHA 尚無 `automation-hub/private-ci` status 時 dispatch PR 模式 CI。
 
+#### Scenario: repo-06 Ready PR
+
+- **WHEN** repo-06 有 open、非 Draft PR，且其 head SHA 尚無 `automation-hub/private-ci` status
+- **THEN** detector **MUST** 以 repo-06 alias 與完整 head SHA dispatch PR 模式 CI
+- **AND** bridge **MUST** 以該完整 SHA 寫入 pending 與最終 status
+
 #### Scenario: 新的 Ready PR
 
 - **WHEN** private repository 有 open、非 Draft PR，其 head SHA 沒有 `automation-hub/private-ci` status
@@ -125,6 +131,13 @@ Detector **MUST** 對 repo-01～repo-06 的 open、非 Draft PR，在每次掃�
 
 PR 模式 CI **MUST** 在開始時對指定的完整 head SHA 寫入 `pending`，且僅由該 claim 的擁有者在結束時向同一 SHA 寫入 `success`、`failure` 或 `error`。context 為 `automation-hub/private-ci`，`target_url` 指向 Public run attempt；公開摘要與 artifact 不得包含私有 SHA。
 
+#### Scenario: repo-06 PR head 使用 sparse exact-SHA checkout
+
+- **WHEN** `target` 為 `repo-06` 且帶有格式正確的 `sha`
+- **THEN** workflow **MUST** 以與 default 模式相同的 sparse path 清單 checkout 該完整 SHA
+- **AND** workflow **MUST** 在執行 adapter 前確認 checkout 的 HEAD 與輸入 SHA 完全相同
+- **AND** 公開摘要與 artifact **MUST NOT** 包含該 SHA 或 private repository 資料
+
 #### Scenario: CI 通過
 
 - **WHEN** PR 模式的 CI job 成功
@@ -137,13 +150,6 @@ PR 模式 CI **MUST** 在開始時對指定的完整 head SHA 寫入 `pending`�
 - **WHEN** 缺少有效檢查／必要入口，或發生基礎設施錯誤
 - **THEN** report 能執行且仍持有 claim 時 **MUST** 寫入 `error`，並以 `UNVERIFIED` 或 `INFRASTRUCTURE_ERROR` 區分
 - **AND** report 遭取消或無法回寫時，未完成的 `pending` 不得視為通過
-
-#### Scenario: repo-06 PR head 使用 sparse exact-SHA checkout
-
-- **WHEN** `target` 為 `repo-06` 且帶有格式正確的 `sha`
-- **THEN** workflow **MUST** 以與 default 模式相同的 sparse path 清單 checkout 該完整 SHA
-- **AND** workflow **MUST** 在執行 adapter 前確認 checkout 的 HEAD 與輸入 SHA 完全相同
-- **AND** 公開摘要與 artifact **MUST NOT** 包含該 SHA 或 private repository 資料
 
 ### Requirement: Detector reservation MUST 在派工前完成驗證
 
@@ -290,3 +296,136 @@ Private CI **MUST** install project dependencies only from a supported, unambigu
 - **WHEN** the content health adapter needs its bridge-managed Python dependency
 - **THEN** installation **MUST** use the pinned requirements lock with hash verification
 - **AND** an unavailable or mismatched locked artifact **MUST** fail the dependency stage
+
+### Requirement: 每個 alias MUST 有必要 stage 集合，缺少時 MUST fail-closed
+
+Bridge **MUST** 為 `repo-01`～`repo-06` 各自維護只含 public-safe stage 名稱的必要 stage 集合。整輪要成為 `PASSED`，集合內每個 stage **MUST** 為 `PASS`；缺少、`SKIP`、`ADVISORY` 或 `UNVERIFIED` 時結果 **MUST** 為 `UNVERIFIED`，PR status **MUST** 為 `error`。
+
+#### Scenario: 各 alias 的必要集合
+
+- **WHEN** 判定任一 alias 的結果
+- **THEN** 必要集合 **MUST** 為下表（單一集合，不設替代組合）
+- **AND** 集合 **MUST NOT** 含 private repository 名稱，且名稱 **MUST** 全部屬於 stage evidence 白名單
+
+| Alias | 必要 stage |
+| --- | --- |
+| repo-01、repo-02 | `check:ci` |
+| repo-03 | `package-json`、`package-lock`、`install`、`check:ci` |
+| repo-04 | `install`、`portable-ci-entrypoint` |
+| repo-05 | `unit-tests`、`candidate-contract`、`architecture-json`、`architecture-doc`、`openspec-strict` |
+| repo-06 | `skill-sync`、`health-unit-tests`、`metadata-normalizer`、`vault-health`、`followup-radar`、`hub-drift`、`index-drift`、`relation-health`、`memory-health`、`source-link-format` |
+
+#### Scenario: 只有 lint 通過
+
+- **WHEN** 一般 npm adapter 的 evidence 只有 `lint` 為 `PASS`，其餘為 `SKIP`
+- **THEN** 結果 **MUST** 為 `UNVERIFIED`
+- **AND** **MUST NOT** 為 `PASSED`
+- **AND** PR 模式的 status **MUST** 為 `error`
+
+#### Scenario: 沒有 check:ci 的一般 adapter
+
+- **WHEN** 一般 npm adapter 沒有 `check:ci`，即使 `lint`、`typecheck`、`test` 皆為 `PASS`
+- **THEN** 結果 **MUST** 為 `UNVERIFIED`（不接受 `lint`+`typecheck`+`test` 作為替代組合）
+
+#### Scenario: 必要 stage 為 advisory 或 skip
+
+- **WHEN** 必要集合內的某個 stage 為 `ADVISORY` 或 `SKIP`，其餘必要 stage 皆為 `PASS`
+- **THEN** 結果 **MUST** 為 `UNVERIFIED`
+
+#### Scenario: 專屬 adapter 缺必要 stage
+
+- **WHEN** repo-05 或 repo-06 的 evidence 少了其必要集合內的任一 stage，且沒有 `FAIL`
+- **THEN** 結果 **MUST** 為 `UNVERIFIED`
+
+#### Scenario: 非必要 stage 不影響結果
+
+- **WHEN** repo-06 的 `stale-fact-audit` 為 `ADVISORY`、`claim-harvest` 與 `source-backlog` 為 `SKIP`，且必要集合皆為 `PASS`
+- **THEN** 結果 **MUST** 為 `PASSED`
+
+#### Scenario: 有失敗 stage 時維持 FAILED
+
+- **WHEN** 必要集合內的某個 stage 為 `FAIL`
+- **THEN** 結果 **MUST** 為 `FAILED`，不得因必要集合規則降為 `UNVERIFIED`
+
+#### Scenario: 規則不得放寬結果
+
+- **WHEN** 必要集合檢查執行
+- **THEN** 它 **MUST** 只能把 `PASSED` 降為 `UNVERIFIED`
+- **AND** **MUST NOT** 把 `UNVERIFIED`、`FAILED` 或 `INFRASTRUCTURE_ERROR` 升為 `PASSED`
+
+### Requirement: 必要 stage 規則 MUST 先以 warning 期導入
+
+在 enforce 啟用前，bridge **MUST** 先以 warning 期運行：只在 job summary 與 job output 標示必要 stage 缺口（stage 名稱與計數），且 **MUST NOT** 改變 `ci_outcome` 或 commit status。進入 enforce 期 **MUST** 以獨立變更進行，並以變更前基準 evidence 證明沒有非預期的結果改變。
+
+#### Scenario: Warning 期缺必要 stage
+
+- **WHEN** warning 期的 evidence 缺少某必要 stage
+- **THEN** summary **MUST** 顯示缺口的 stage 名稱與計數
+- **AND** `ci_outcome` 與 commit status **MUST** 與未導入此規則時相同
+
+#### Scenario: Summary 不洩漏私有資訊
+
+- **WHEN** summary 顯示必要 stage 缺口
+- **THEN** 內容 **MUST** 只含 alias、stage 名稱與計數
+- **AND** **MUST NOT** 含 private repository 名稱、SHA、script 內容或目標輸出
+
+### Requirement: 重複 claim 與取消情境 MUST 有自動化測試
+
+同一 alias／完整 SHA 的並發 claim，以及 report 被取消後的 pending，其安全行為 **MUST** 有離線測試涵蓋。
+
+#### Scenario: 同一 SHA 兩個並發 claim
+
+- **WHEN** 同一 alias／SHA 有兩個 run 同時嘗試 claim
+- **THEN** 只有一個 **MUST** 取得 claim 並執行目標
+- **AND** 另一個 **MUST NOT** 執行目標或改寫 status
+
+#### Scenario: report 被取消
+
+- **WHEN** report 在寫入最終 status 前被取消
+- **THEN** `pending` **MUST** 保留，且 **MUST NOT** 被任何判斷路徑視為通過
+- **AND** 同一 run 的較新 attempt **MAY** 重新取得 claim
+
+### Requirement: Hub workflow 歷史讀取 MUST 有界重試暫時性錯誤
+
+Detector **MUST** 僅對 Hub 自身 `private-ci.yml` workflow runs 清單 GET 與各 run 的 jobs GET，在 HTTP 5xx 或無回應的傳輸錯誤時最多嘗試三次，間隔依序為 2 與 5 秒；4xx **MUST NOT** 重試。其他讀取不受此規則影響，reservation 相關讀取 **MUST NOT** 因 API 失敗重試，所有 POST、PUT、PATCH **MUST NOT** 自動重試。
+
+#### Scenario: 暫時性錯誤後恢復
+
+- **WHEN** 上述任一歷史 GET 前兩次回應 502，第三次回應 200
+- **THEN** detector **MUST** 使用成功回應繼續既有流程
+
+#### Scenario: 歷史讀取未恢復
+
+- **WHEN** 歷史 GET 的重試耗盡，或回應 4xx
+- **THEN** detector **MUST** 記錄最後 HTTP code 與嘗試次數並以失敗結束
+- **AND** 該輪 **MUST NOT** 派工
+
+### Requirement: Bridge MUST 根據可信證據區分受測失敗與 Hub 故障
+
+Bridge **MUST** 以可信 Hub adapter 驗證的結構化證據及執行狀態判定結果，並保留必要 stage 規則與既有公開診斷和安全限制。assertion 證據包含 Hub `run-ci.sh` 自身產生的契約 FAIL row（排除 Hub 環境失敗），及 Hub 自有 adapter 從受測輸出解析並驗證的結構化欄位，例如 repo-04 `bridge-evidence.py extract-preflight` 的非空 `failedStages`。自由文字、exit code 與 target 自報 summary **MUST NOT** 作為 assertion；沒有登記 assertion 時 **MUST** 維持 UNVERIFIED → INFRASTRUCTURE_ERROR。
+
+#### Scenario: 已證實受測檢查失敗
+
+- **WHEN** 可信證據證實受測檢查 assertion 失敗，且 Hub 執行、必要證據發布、回報及清理均成功
+- **THEN** sanitized summary **MUST** 記錄安全的失敗分類
+- **AND** PR 模式的 `automation-hub/private-ci` **MUST** 為 `failure`
+- **AND** Bridge run **MUST NOT** 僅因該受測失敗而失敗
+
+#### Scenario: 證據不足或缺少必要檢查
+
+- **WHEN** 非零結果沒有可信 assertion，或必要檢查缺失但沒有已登記的契約 FAIL、證據不完整、無效或衝突
+- **THEN** Bridge **MUST NOT** 將其視為成功或憑非零退出碼判為受測 failure
+- **AND** 可回報時 **MUST** 寫入 `error`；未確定歸因期間 Bridge **MUST** fail closed
+
+#### Scenario: Hub 失敗與受測失敗同時發生
+
+- **WHEN** checkout、認證、執行環境、必要 evidence 寫入／驗證／發布、狀態回寫或清理失敗，即使另有受測失敗證據
+- **THEN** Bridge **MUST** 失敗
+- **AND** 若 report 可執行且仍持有 claim，PR status **MUST** 為 `error`
+- **AND** 可選 sanitized artifact 上傳失敗仍遵循既有 best-effort 規則
+
+#### Scenario: 全部必要檢查通過
+
+- **WHEN** 所有必要檢查均有可信 PASS 證據且 Hub 步驟成功
+- **THEN** Bridge **MUST** 成功，PR 模式 status **MUST** 為 `success`
+- **AND** report **MUST NOT** 只依 CI job conclusion 推定受測結果
