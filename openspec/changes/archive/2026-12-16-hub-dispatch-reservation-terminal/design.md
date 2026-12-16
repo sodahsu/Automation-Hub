@@ -152,6 +152,8 @@ detector 單飛且 `timeout-minutes: 10`（`:23-31`），bridge 的 `ci` job 最
 7. repo-06 在 Ai-agent 登記為 `prHead: false`，但 Hub detector 仍會對它寫 reservation（`README.md:104`）；該 repo 是否另有其他 CI 結果，決定消費端漏改時的誤判風險。本次沒有讀取其設定。
 8. 公開 Hub 的 run 頁面是否顯示 dispatch inputs。（V8）
 
+**2026-12-16 觀察結果：** Ai-agent PR #1554（head `70a664cece3b`）上，reservation 於 15:02:39Z 寫 pending，15:02:41Z 寫終態 success「Dispatch confirmed; not a CI result」，15:05:58Z `automation-hub/private-ci` success；消費端 `pr-merge-gated.sh` 略過終態並判 READY。這證實第 1 項中「帶 `return_run_details` 回 200 並含可用 run id」的部分，並間接顯示 run 在回應後可於實作的有界重試內被 GET（確切延遲仍未量測）。其餘項目（204 對照、V2 延遲、V3、V5、V6、V7、V8）仍為 Unknown；實作 fail-closed，不阻擋歸檔，延後觀察。
+
 ## 七、驗收計畫（實作前置）
 
 1. 消費端（Ai-agent）先以合成 fixture 覆蓋：pending 加精確 description、success 加精確 description、success 但 description 不符、failure、無 reservation、同秒兩筆、分頁。
