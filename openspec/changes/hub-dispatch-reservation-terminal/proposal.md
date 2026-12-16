@@ -8,7 +8,8 @@
 
 - 研究 reservation 與派工 run 的可信關聯、競態保護、終態回寫與讀後驗證；本提案不實作。
 - 可重播的 reservation ID 作為 workflow input 無法排除手動 run 或並行競態冒領，不能單獨當成擁有權證據。候選方案包含不可重播的可信憑證或由可信協調者記錄並驗證 dispatch 與 run 的綁定；須評估平台能力、權限與失敗復原後選擇。
-- 終態只代表 dispatch 完成，不代表實際 CI 結果。Ai-agent 的 `scripts/orca/pr-merge-ready.sh` 目前會把 dispatch success 當作 CI 結果，缺少真正 CI context 時可能誤判 READY；需另行修正並驗證 GitHub 原生合併狀態。
+- 終態只代表 dispatch 完成，不代表實際 CI 結果。Ai-agent 的 `scripts/orca/pr-merge-ready.sh` 已於 #1541 修正：reservation 不計入 CI 結果，登記 `prHead: true` 的 repo 另須 `automation-hub/private-ci=success`（2026-12-16 唯讀核對，見 `design.md`）。仍需跟進的是：reservation 一旦寫成終態，消費端兩處判斷（`pr-merge-ready.sh`、`delivery-advisory.sh`）須先認得它，否則 repo-06 與未登記 repo 可能把終態誤當 CI 結果。
+- reservation 的唯一寫入者是 Hub 的 detector（`detect-private-changes.yml`），不是 Ai-agent；Ai-agent 只是消費端。
 
 ## Impact
 
@@ -33,3 +34,13 @@
 - 公開 Hub：不得新增私有名稱、SHA 或 mapping 的公開持久化；不擴大 PAT scope。
 
 驗收計畫：以合成 fixture 覆蓋上述負例、成功綁定、取消、重跑、重複 dispatch、完整歷史分頁與 API 讀後驗證；再經使用者批准進行隔離 live 驗收。先完成 design/spec delta 與 strict validation，獨立審查後才核准實作。現階段 tasks 保持未勾選。
+
+## 2026-12-16 評估結論（見 `design.md`）
+
+完整的現行流程、跨 workflow 序列化、方案比較與 live 驗證步驟見同目錄 `design.md`。摘要：
+
+- 執行權的唯一性由 bridge 自己的 `automation-hub/private-ci` claim 與 concurrency 保證，與 reservation 無關。手動 run 冒領 reservation 只影響歸屬與稽核，不影響 CI 結果完整性，所以上面「跨 workflow 的原子性」不構成阻擋，前提是終態不被當成授權或 CI 證據。
+- 建議方案（A2）：detector 為單一 owner；dispatch 保留 HTTP 200 回應的 `workflow_run_id`，唯讀核對該 run 屬於本 repo 的 `private-ci.yml`、`workflow_dispatch`、`main` 後，在同一 context 追加終態 `Dispatch confirmed; not a CI result`；任何異常維持 pending，不重送。bridge 不改。
+- 不採用「bridge 核對自身 run ID」（A3）：威脅在完整性層不存在，且與 README 既有人工復原互斥，並需動到 claim 核心路徑。
+- 前置條件：消費端先改；live 回應形狀為 `NOT_RUN：需實機 dispatch 驗證`，驗證步驟見 `design.md` 第五節。
+- 威脅模型限於意外與競態；能手動 dispatch 者須有 Hub write 權限，這不是安全邊界。
