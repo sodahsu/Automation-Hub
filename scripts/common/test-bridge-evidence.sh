@@ -357,7 +357,7 @@ with tempfile.TemporaryDirectory() as directory:
     expect_no_warning('repo-05', dict(full05, **{'unit-tests': 'FAIL'}), 'FAILED', 'INFRASTRUCTURE_ERROR')
 
     detector = yaml.safe_load((root / '.github/workflows/detect-private-changes.yml').read_text())
-    detector_body = detector['jobs']['detect']['steps'][0]['run']
+    detector_body = next(step['run'] for step in detector['jobs']['detect']['steps'] if step.get('name') == 'Detect private push activity')
     detector_script = 'set -Eeuo pipefail\naliases=(repo-01)\n' + detector_body[detector_body.index('pr_failures=0'):]
     mock_curl = binaries / 'curl'
     mock_curl.write_text('''#!/bin/bash
@@ -417,7 +417,7 @@ printf 200
     claim_writes = temp / 'claim-writes'
     detector_env = dict(env, PRIVATE_REPOS_JSON='{"repo-01":"example/fixture"}', PRIVATE_REPOS_READ_TOKEN='fixture',
                         STATUS_TOKEN='fixture', HUB_TOKEN='fixture', GITHUB_SERVER_URL='https://example.invalid',
-                        GITHUB_REPOSITORY='example/hub', FIXTURE_SHA=sha, DISPATCHES=str(dispatches),
+                        GITHUB_REPOSITORY='example/hub', GITHUB_WORKSPACE=str(root), FIXTURE_SHA=sha, DISPATCHES=str(dispatches),
                         CLAIM=str(claim), CLAIM_WRITES=str(claim_writes), CLAIM_READS=str(claim_reads))
 
     def sweep(expected_rc, statuses=(), count=0, **overrides):
@@ -430,7 +430,7 @@ printf 200
     def assert_counts(claim_count, dispatch_count):
         assert len(claim_writes.read_text().splitlines() if claim_writes.exists() else []) == claim_count
         assert [json.loads(line) for line in (dispatches.read_text().splitlines() if dispatches.exists() else [])] == [
-            dict(ref='main', inputs=dict(target='repo-01', sha=sha))] * dispatch_count
+            dict(ref='main', inputs=dict(target='repo-01', sha=sha), return_run_details=True)] * dispatch_count
 
     sweep(0, [dict(context='automation-hub/private-ci')], 1)
     sweep(1, count=101)
@@ -470,7 +470,7 @@ printf 200
                                capture_output=True, text=True)
     assert result_06.returncode == 0, result_06
     assert [json.loads(line) for line in dispatches_06.read_text().splitlines()] == [
-        dict(ref='main', inputs=dict(target='repo-06', sha=sha))]
+        dict(ref='main', inputs=dict(target='repo-06', sha=sha), return_run_details=True)]
     assert not any(value in summary.read_text() for value in (sha, 'example/fixture'))
 
 print('bridge evidence tests passed')

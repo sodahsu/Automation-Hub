@@ -31,6 +31,12 @@ jobs:
     timeout-minutes: 10
 
     steps:
+      # 終態確認腳本在 repo 內以離線 fixture 測試；detector 只呼叫它，不內嵌邏輯。
+      - name: Checkout Automation Hub
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
       - name: Detect private push activity
         env:
           PRIVATE_REPOS_JSON: ${{ secrets.PRIVATE_REPOS_JSON }}
@@ -273,6 +279,7 @@ jobs:
 
             pr_run=0
             pr_skip=0
+            pr_unconfirmed=0
             alias_failed=0
 
             while IFS= read -r head_sha; do
@@ -359,24 +366,32 @@ jobs:
               fi
               rm -f "${status_file}"
 
-              payload="$(jq -cn --arg ref "main" --arg target "${alias}" --arg sha "${head_sha}" '{ref:$ref,inputs:{target:$target,sha:$sha}}')"
+              # return_run_details 讓 dispatch 回 200 與 workflow_run_id，供之後綁定 reservation 終態；
+              # 回傳 204 或欄位異常時 reservation 維持 pending，行為與先前相同。
+              payload="$(jq -cn --arg ref "main" --arg target "${alias}" --arg sha "${head_sha}" '{ref:$ref,inputs:{target:$target,sha:$sha},return_run_details:true}')"
               dispatch_file="${RUNNER_TEMP}/dispatch-pr-${alias}.txt"
 
               dispatch_code="$(curl --silent                 --output "${dispatch_file}"                 --write-out "%{http_code}"                 --request POST                 --header "Accept: application/vnd.github+json"                 --header "Authorization: Bearer ${HUB_TOKEN}"                 --header "X-GitHub-Api-Version: 2026-03-10"                 "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/private-ci.yml/dispatches"                 --data "${payload}")" || dispatch_code=000
 
-              rm -f "${dispatch_file}"
-
               if [[ ! "${dispatch_code}" =~ ^2[0-9][0-9]$ ]]; then
+                rm -f "${dispatch_file}"
                 echo "::error title=CI dispatch failed::Unable to dispatch ${alias} PR verification (HTTP ${dispatch_code})."
                 alias_failed=1
                 continue
               fi
 
               ((pr_run += 1))
+
+              # dispatch 已送出，終態確認失敗不是 dispatch 失敗：只記錄 warning，pending 保留給人工復原，絕不重送。
+              if ! DISPATCH_CODE="${dispatch_code}" DISPATCH_FILE="${dispatch_file}" PRIVATE_REPO="${private_repo}" HEAD_SHA="${head_sha}" \
+                bash "${GITHUB_WORKSPACE}/scripts/common/confirm-dispatch-terminal.sh"; then
+                ((pr_unconfirmed += 1))
+              fi
+              rm -f "${dispatch_file}"
             done <<<"${head_shas}"
 
             ((alias_failed)) && ((pr_failures += 1))
-            echo "| ${alias} | PR RUN ${pr_run} / PR SKIP ${pr_skip} |" >> "${GITHUB_STEP_SUMMARY}"
+            echo "| ${alias} | PR RUN ${pr_run} / PR SKIP ${pr_skip} / UNCONFIRMED ${pr_unconfirmed} |" >> "${GITHUB_STEP_SUMMARY}"
           done
 
           if (( pr_failures > 0 )); then
