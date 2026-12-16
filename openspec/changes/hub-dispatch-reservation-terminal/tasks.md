@@ -1,6 +1,17 @@
 # 工作項目
 
-- [ ] 評估不可重播的可信憑證、可信協調者綁定等候選方案，證明 reservation 與 run 的關聯，排除手動 run 與競態冒領。
-- [ ] 設計並實作單一 owner、終態回寫與讀後驗證，涵蓋重跑、延遲、取消、dispatch 失敗及孤兒 reservation 復原。
-- [ ] Ai-agent 端跟進：排除 dispatch success 作為 CI 結果，避免真正 CI context 缺失時誤判 READY；驗證既有 pending、實際 CI failure/error 與 GitHub 原生 merge 狀態。
-- [ ] 測試安全邊界及併發後，合併後觀察 reservation 終態與復原流程。
+## 評估（已有證據）
+
+- [x] 評估不可重播的可信憑證、可信協調者綁定等候選方案，證明 reservation 與 run 的關聯，排除手動 run 與競態冒領。（`design.md` 第三節；結論：完整性由 bridge claim 保證，建議 A2 run ID 綁定，live 回應形狀仍 `NOT_RUN`）
+- [x] 盤點現行 dispatch、run、status 流程與跨 workflow 序列化（concurrency、重跑、取消、延遲、手動 run）。（`design.md` 第一、二節，以 `detect-private-changes.yml`、`private-ci.yml`、`bridge-evidence.py` 行號為證）
+- [x] 唯讀核對 Ai-agent 消費端現況：dispatch 標記不計入 CI 結果，`prHead: true` 的 repo 另需 Hub 狀態 success（#1541）。（`design.md` 第一節）
+- [x] 列出 live 驗證步驟與 Unknown 清單。（`design.md` 第五、六節；本身尚未執行）
+
+## 待核准後才做
+
+- [ ] 實機驗證 `design.md` 第五節 V1 至 V8（需使用者批准，僅用拋棄式 scratch repo 與 scratch token）。
+- [ ] 設計 spec delta 並移除 `.openspec.yaml` 的 `skip_specs`；補 `private-change-detection` 對 reservation 終態與 `workflow_run_id` 驗證的要求；strict validation 後取得核准。
+- [ ] Ai-agent 端先行：`pr-merge-ready.sh` 與 `delivery-advisory.sh` 認得終態 reservation（精確 context 與 description、state 為 pending 或 success 時略過；failure 與 error 不略過），含同秒排序、分頁、description 不符的負例測試。
+- [ ] Hub 實作：detector 保留 200 回應、核對 run、寫終態、讀後驗證；異常維持 pending 且不重送；離線 fixture 涵蓋 200、204、格式異常、run 核對不符、讀後驗證失敗、重複輪次。
+- [ ] 更新 README 人工復原流程（以終態保存的 run URL 取代時間推測）。
+- [ ] 合併後觀察新 PR head 的 reservation 終態與復原流程。
