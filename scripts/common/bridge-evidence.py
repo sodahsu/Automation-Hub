@@ -47,6 +47,8 @@ ASSERTION_REASONS = {
     ("metadata-normalizer", "METADATA_NORMALIZATION_FAILED"): "metadata 正規化檢查未通過",
 }
 ASSERTION_LINE = re.compile(re.escape(ASSERTION_PREFIX) + r"([A-Z][A-Z0-9_]{0,47})\Z")
+AGE_HEADER = b"age-encryption.org/v1\n"
+MAX_ENCRYPTED_LOG_BYTES = 50 * 1024 * 1024
 
 
 def extract_preflight(path):
@@ -214,6 +216,41 @@ def read_stages(path, alias):
     return stages
 
 
+def verify_encrypted_log():
+    log_env = os.environ.get("ENCRYPTED_LOG_FILE")
+    status_env = os.environ.get("ENCRYPTED_LOG_STATUS_FILE")
+    if not log_env and not status_env:
+        return None
+
+    try:
+        if status_env:
+            status_path = runner_file(status_env, expected=Path("encrypted-log-status.txt"))
+            if status_path.read_text(encoding="utf-8").strip() != "AVAILABLE":
+                raise ValueError
+        if not log_env:
+            raise ValueError
+        candidate = runner_file(log_env, expected=Path("encrypted-private-log/private-log.tar.gz.age"))
+        size = candidate.stat().st_size
+        if size <= len(AGE_HEADER) or size > MAX_ENCRYPTED_LOG_BYTES:
+            raise ValueError
+        with candidate.open("rb") as handle:
+            if handle.read(len(AGE_HEADER)) != AGE_HEADER:
+                raise ValueError
+        return True
+    except (OSError, ValueError, UnicodeError):
+        if log_env:
+            try:
+                bad = runner_file(
+                    log_env,
+                    expected=Path("encrypted-private-log/private-log.tar.gz.age"),
+                    missing_ok=True,
+                )
+                bad.unlink(missing_ok=True)
+            except (OSError, ValueError):
+                pass
+        return False
+
+
 def publish(path):
     alias, mode, outcome, run_id, attempt = (
         os.environ[key] for key in ("TARGET_ALIAS", "RUN_MODE", "RUNNER_OUTCOME", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT")
@@ -282,6 +319,8 @@ def publish(path):
         missing = []
         path.unlink(missing_ok=True)
 
+    encrypted_log_ready = verify_encrypted_log()
+
     with runner_file(os.environ["GITHUB_STEP_SUMMARY"], missing_ok=True).open("a") as summary:
         kind = "exact PR head" if mode == "pr" else "default branch (not PR evidence)"
         print(f"## {alias}: {result}\n\nRun {run_id}, attempt {attempt} · {kind}\n", file=summary)
@@ -303,8 +342,12 @@ def publish(path):
             counts = preflight["counts"]
             if counts:
                 print("Preflight counts: " + " / ".join(f"{key.upper()} {counts[key]}" for key in ("pass", "warn", "fail", "skip")), file=summary)
+        if encrypted_log_ready is False:
+            print("\n加密日誌不可用", file=summary)
     with runner_file(os.environ["GITHUB_OUTPUT"], missing_ok=True).open("a") as outputs:
         print(f"ci_outcome={result}", file=outputs)
+        if encrypted_log_ready is not None:
+            print(f"encrypted_log_ready={'true' if encrypted_log_ready else 'false'}", file=outputs)
         if preflight and preflight["failedStages"]:
             print("preflight_failed_stages=" + ",".join(preflight["failedStages"]), file=outputs)
         print(f"required_missing_count={len(missing) if result in {'PASSED', 'UNVERIFIED'} else 0}", file=outputs)

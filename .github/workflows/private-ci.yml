@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/private-ci.yml'
       - 'scripts/common/**'
+      - 'config/ci-log-recipients.txt'
   workflow_dispatch:
     inputs:
       target:
@@ -309,6 +310,13 @@ jobs:
             sudo apt-get install -y --no-install-recommends lsof
           fi
 
+      - name: Install verified age for encrypted private log
+        id: install_age
+        continue-on-error: true
+        run: |
+          set -Eeuo pipefail
+          bash scripts/common/install-age.sh "${RUNNER_TEMP}/age-bin"
+
       - name: Run sanitized repository-native CI
         id: private_ci
         continue-on-error: true
@@ -317,6 +325,7 @@ jobs:
           PRIVATE_REPOS_JSON: ${{ secrets.PRIVATE_REPOS_JSON }}
         run: |
           set -Eeuo pipefail
+          trap 'rm -f "${RUNNER_TEMP}"/automation-hub-*.log 2>/dev/null || true; rm -rf "${RUNNER_TEMP}"/automation-hub-raw-logs.* 2>/dev/null || true' EXIT
 
           # Private repository tooling must not write directly to public Actions
           # command files. Give child processes isolated temporary sinks instead.
@@ -337,7 +346,12 @@ jobs:
           private_repo="$(python3 scripts/common/resolve-target.py)"
           echo "::add-mask::${private_repo}"
           # 只把目標 slug 交給 run-ci.sh；整份 alias 對照表不留在執行 private code 的環境。
-          PRIVATE_REPOSITORY="${private_repo}" env -u PRIVATE_REPOS_JSON bash scripts/common/run-ci.sh workspace "${RUNNER_TEMP}/ci-summary.md" "${TARGET_ALIAS}" "${RUNNER_TEMP}/stage-evidence/stage-evidence.json" "${RUNNER_TEMP}/ci-result.txt" "${RUNNER_TEMP}/ci-diagnostic.json"
+          PRIVATE_REPOSITORY="${private_repo}" \
+            ENCRYPTED_LOG_FILE="${RUNNER_TEMP}/encrypted-private-log/private-log.tar.gz.age" \
+            ENCRYPTED_LOG_RECIPIENTS="${GITHUB_WORKSPACE}/config/ci-log-recipients.txt" \
+            ENCRYPTED_LOG_STATUS_FILE="${RUNNER_TEMP}/encrypted-log-status.txt" \
+            AGE_BIN="${RUNNER_TEMP}/age-bin/age" \
+            env -u PRIVATE_REPOS_JSON bash scripts/common/run-ci.sh workspace "${RUNNER_TEMP}/ci-summary.md" "${TARGET_ALIAS}" "${RUNNER_TEMP}/stage-evidence/stage-evidence.json" "${RUNNER_TEMP}/ci-result.txt" "${RUNNER_TEMP}/ci-diagnostic.json"
 
       - name: Publish sanitized summary
         id: publish
@@ -347,6 +361,8 @@ jobs:
           TARGET_ALIAS: ${{ matrix.target }}
           RUN_MODE: ${{ needs.resolve.outputs.mode }}
           DIAGNOSTIC_FILE: ${{ runner.temp }}/ci-diagnostic.json
+          ENCRYPTED_LOG_FILE: ${{ runner.temp }}/encrypted-private-log/private-log.tar.gz.age
+          ENCRYPTED_LOG_STATUS_FILE: ${{ runner.temp }}/encrypted-log-status.txt
           HUB_SETUP_FAILED: ${{ steps.preflight.outcome == 'failure' || steps.checkout_target.outcome == 'failure' || steps.setup_node_05.outcome == 'failure' || steps.setup_node.outcome == 'failure' || steps.install_lsof.outcome == 'failure' }}
         run: |
           set -Eeuo pipefail
@@ -373,6 +389,16 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+      - name: Upload encrypted private log
+        if: ${{ always() && steps.publish.outcome == 'success' && steps.publish.outputs.encrypted_log_ready == 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: hub-private-log-${{ matrix.target }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/encrypted-private-log/private-log.tar.gz.age
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Cleanup private workspace
         if: ${{ always() }}
         run: |
@@ -380,8 +406,12 @@ jobs:
           rm -rf workspace
           rm -rf "${RUNNER_TEMP}/private-ci-command-files"
           rm -rf "${RUNNER_TEMP}/stage-evidence"
+          rm -rf "${RUNNER_TEMP}/encrypted-private-log"
+          rm -rf "${RUNNER_TEMP}/age-bin"
+          rm -rf "${RUNNER_TEMP}"/automation-hub-raw-logs.*
           rm -f "${RUNNER_TEMP}/ci-result.txt"
           rm -f "${RUNNER_TEMP}/ci-diagnostic.json"
+          rm -f "${RUNNER_TEMP}/encrypted-log-status.txt"
           rm -f "${RUNNER_TEMP}"/automation-hub-*.log "${RUNNER_TEMP}/ci-summary.md" "${RUNNER_TEMP}/automation-hub-git-askpass.sh" 2>/dev/null || true
 
       - name: Fail workflow on Hub or unverified failure

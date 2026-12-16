@@ -10,10 +10,18 @@
 - [x] 2.1 更新 Bridge 重新驗證診斷與 FAIL row 一致性、Hub failure 優先及 sanitized summary 的 stage／固定原因；測試合法 assertion、無效／不一致證據與 Hub setup failure。
 - [x] 2.2 測試 assertion artifact 僅含既有 stage evidence v1 欄位，且私有 sentinel／原始輸出／assertion code 不會出現在 summary、artifact、command output 或公開 annotation。
 
-## 3. 契約與整合驗證
+## 3. 加密原始日誌上傳與 Fail-Closed 機制
 
-- [x] 3.1 更新 `SECURITY.md` 說明證據行、白名單原因與輸出邊界，並記錄需目標 repo 配合；確認 workflow 權限、secrets、artifact 路徑與保留規則未變。
-- [x] 3.2 執行相關 run-ci、Bridge、stage-evidence 與安全稽核測試，執行 OpenSpec strict validation 及 `git diff --check`，記錄各指令結束碼。
+- [x] 3.1 建立 `config/ci-log-recipients.txt`（維護者後量子 `age1pq1...` 公鑰）與 `scripts/common/install-age.sh`（從官方 GitHub Release 下載 `age` v1.4.0 並以固定 SHA-256 驗證，禁用 `apt`）。
+- [x] 3.2 建立 `scripts/common/encrypt-private-log.sh` 並更新 `scripts/common/run-ci.sh`，在清除前收集各 stage 原始 stdout/stderr 串流打包加密為單一 `.age` 密文，並於同一個 step 內清除所有明文。
+- [x] 3.3 更新 `scripts/common/bridge-evidence.py` 與 `.github/workflows/private-ci.yml`，驗證密文標頭與狀態後才觸發獨立的 `hub-private-log-*`（`retention-days: 7`）upload step；任何失敗一律 fail closed、不改變 CI 判定並只在 summary 加註「加密日誌不可用」。
+- [x] 3.4 建立本機解密腳本 `scripts/common/decrypt-private-log.sh <run-id>`，透過 `gh run download` 下載 `hub-private-log-*` 並以 `${HUB_CI_AGE_KEY:-$HOME/.config/ai-agent/hub-ci-age.key}` 解密到 repo 以外的暫存目錄。
+
+## 4. 安全政策、稽核與整合驗證
+
+- [x] 4.1 更新 `scripts/security/audit.py`（雙白名單 artifact 檢查、路徑與 retention 上限、fail-closed 條件、收件者格式檢查、私鑰前綴掃描）、`.github/workflows/security-audit.yml` 與 `SECURITY.md`（明文記載只允許上傳 age 密文邊界）。
+- [x] 4.2 新增 `scripts/common/test-encrypted-private-log.sh`，涵蓋密文不含 sentinel 明文、公開輸出全部不含 sentinel、收件者缺失／格式錯誤／`age` 失敗時 fail closed 不上傳且不影響 PASS/FAIL、SHA-256 驗證失敗測試、PQ 測試金鑰解密還原及本機解密腳本隔離驗證。
+- [x] 4.3 執行全部相關測試、`scripts/security/audit.py`、語法檢查、OpenSpec strict validation 與 `git diff --check`，記錄各指令結束碼。
 
 ## Workflow follow-up
 

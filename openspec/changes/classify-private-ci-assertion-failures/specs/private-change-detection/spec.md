@@ -2,6 +2,38 @@
 
 ## MODIFIED Requirements
 
+### Requirement: Private CI MUST publish sanitized stage evidence
+
+Private CI **MUST** serialize the existing stage rows into a versioned JSON evidence file and publish that file as a run-scoped artifact. This behavior follows the cross-repository stage evidence contract.
+
+#### Scenario: Stage evidence is published
+
+- **WHEN** a target CI run reaches its summary publication steps
+- **THEN** the CI script **MUST** write UTF-8 JSON from the same rows used by the Markdown summary
+- **AND** the JSON **MUST** contain only `schemaVersion`, `target`, and `stages` at the top level
+- **AND** each stage **MUST** contain only its name and enumerated status
+- **AND** after validating the evidence, the workflow **MUST** attempt to upload one `stage-evidence.json` file as `hub-stage-evidence-<alias>-attempt-<run_attempt>` with `if-no-files-found: warn` and 30-day retention
+- **AND** an upload failure **MUST NOT** change the CI job conclusion
+- **AND** the security audit **MUST** allow only the two allowlisted artifacts in `private-ci.yml` (sanitized stage evidence and age-encrypted private log) and reject other workflows, additional artifact steps, or path changes
+
+#### Scenario: Failure details and invalid stage names
+
+- **WHEN** a stage status includes a parenthetical reason, or any stage name fails `^[A-Za-z0-9:_-]{1,64}$`
+- **THEN** the JSON **MUST NOT** contain the parenthetical reason
+- **AND** if a name is invalid, `stages` **MUST** be empty
+
+#### Scenario: Evidence output is disabled
+
+- **WHEN** the optional fourth `run-ci.sh` argument is empty
+- **THEN** the script **MUST NOT** write an evidence file
+- **AND** existing Markdown output and exit codes **MUST** remain unchanged
+
+#### Scenario: Runtime 仍以 15 分鐘喚醒
+
+- **WHEN** live detector runs 的喚醒本身仍約每 15 分鐘出現
+- **THEN** migration status **MUST** 保持 pending
+- **AND** 系統 **MUST NOT** 宣稱 5 分鐘 cadence 已在 runtime 生效
+
 ### Requirement: Bridge MUST 根據可信證據區分受測失敗與 Hub 故障
 
 Bridge **MUST** 依 Hub 產生的契約 FAIL row、Hub adapter 驗證的 preflight 欄位，或符合 Hub 固定 assertion 證據契約的單行紀錄及執行狀態判定結果。自由文字、退出碼和 target 自報摘要 **MUST NOT** 單獨作為 assertion；沒有有效證據時 **MUST** 維持 UNVERIFIED／INFRASTRUCTURE_ERROR。
@@ -54,3 +86,31 @@ Private CI 的公開 run 摘要 **MAY** 顯示固定失敗分類、白名單 sta
 - **WHEN** 暫存診斷缺失、損壞或欄位不符合白名單
 - **THEN** 摘要 **MUST NOT** 顯示該診斷資料
 - **AND** 無效 assertion 證據 **MUST NOT** 將結果升格為 FAILED
+
+## ADDED Requirements
+
+### Requirement: Private CI MUST 僅以 age 公鑰加密上傳完整原始日誌
+
+Private CI **MUST** 將各 stage 在 runner temp 產生的原始 stdout/stderr 打包，並以 repo 內公鑰檔（`config/ci-log-recipients.txt`）及官方 GitHub Release 下載且通過 SHA-256 驗證的 `age`（>= v1.4.0，支援 `age1pq1...` 後量子公鑰）串流加密為單一 `.age` 密文檔後，才透過獨立 upload step 上傳為 `hub-private-log-*` artifact（`retention-days` 不超過 7）。明文原始輸出 **MUST** 在同一個 step 內清除，且 **MUST NOT** 落到任何可上傳路徑或公開輸出。
+
+#### Scenario: 正常加密並上傳密文 artifact
+
+- **WHEN** 收件者公鑰檔有效、已驗證的 `age`（>= v1.4.0）可用，且 CI 執行產生 stage 原始輸出
+- **THEN** runner **MUST** 在清除明文前將各 stage 原始輸出串流打包並用 `age -R` 加密為單一 `.age` 檔
+- **AND** 所有明文 stage 日誌 **MUST** 在同一個 step 結束前清除
+- **AND** Bridge **MUST** 驗證密文檔位於受控路徑且具備 `age-encryption.org/v1` 標頭，才允許獨立 upload step 上傳 `hub-private-log-*`（`retention-days <= 7`）
+- **AND** 密文 artifact 與所有公開輸出（log、annotation、summary、job output、stage evidence）**MUST NOT** 包含私有原始輸出的明文
+- **AND** 持有對應私鑰的測試或本機解密流程 **MUST** 能將密文解回完整原始輸出
+
+#### Scenario: 收件者檔缺失、格式錯誤或 age 驗證／加密失敗時 fail closed
+
+- **WHEN** 收件者檔不存在或格式錯誤、`age` 下載或 SHA-256 驗證失敗、版本低於 v1.4.0、加密失敗，或產出檔未通過 `age` 標頭驗證
+- **THEN** 系統 **MUST** fail closed，刪除任何不完整或異常輸出檔，且 **MUST NOT** 上傳加密日誌 artifact
+- **AND** CI 的 PASS／FAIL／UNVERIFIED／INFRASTRUCTURE_ERROR 判定與 commit status **MUST** 維持不變
+- **AND** 公開 summary **MUST** 只加註一行「加密日誌不可用」
+
+#### Scenario: 本機解密工具將明文隔離在 repo 之外
+
+- **WHEN** 維護者執行本機解密工具（`scripts/common/decrypt-private-log.sh <run-id>`）下載 `hub-private-log-*` 並以 `${HUB_CI_AGE_KEY:-$HOME/.config/ai-agent/hub-ci-age.key}` 解密
+- **THEN** 工具 **MUST** 只將解密後的明文寫入 repo 以外的暫存目錄並印出該路徑
+- **AND** 工具 **MUST NOT** 將任何明文寫入 repository 工作目錄
