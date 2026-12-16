@@ -154,30 +154,47 @@ run_stage() {
     return 0
   else
     local rc=$?
-    if [[ -n "$diagnostic_file" ]]; then
-      local classification="UNDETERMINED"
-      local preflight_json=""
-      if [[ "$target_alias" == "repo-04" && "$stage" == "portable-ci-entrypoint" ]] && (( rc > 0 && rc < 126 )); then
-        classification="CLIENT_PREFLIGHT_NONZERO"
-        preflight_json="$(python3 "$hub_root/scripts/common/bridge-evidence.py" extract-preflight "$log_file" 2>/dev/null || true)"
-      fi
-      if [[ -n "$preflight_json" ]]; then
-        printf '{"classification":"%s","stage":"%s","exitCode":%s,"preflight":%s}\n' "$classification" "$stage" "$rc" "$preflight_json" > "$diagnostic_file" || true
-      else
-        printf '{"classification":"%s","stage":"%s","exitCode":%s}\n' "$classification" "$stage" "$rc" > "$diagnostic_file" || true
-      fi
-      if [[ "$classification" == "CLIENT_PREFLIGHT_NONZERO" && "$preflight_json" == *'"failedStages":["'* ]]; then
+    local assertion_code=""
+    if [[ -n "$diagnostic_file" ]] && (( rc > 0 && rc < 124 )); then
+      assertion_code="$(python3 "$hub_root/scripts/common/bridge-evidence.py" extract-assertion "$log_file" "$stage" "$rc" 2>/dev/null || true)"
+    fi
+    if [[ -n "$assertion_code" ]]; then
+      if printf '{"classification":"TARGET_ASSERTION_NONZERO","stage":"%s","exitCode":%s,"assertionCode":"%s"}\n' \
+          "$stage" "$rc" "$assertion_code" > "$diagnostic_file"; then
+        add_row "$stage" "FAIL"
         result="FAILED"
+        echo "::notice title=Private CI assertion failed::${stage} reported a Hub-validated assertion failure. Private command output was intentionally withheld from this public log."
+      else
+        add_row "$stage" "UNVERIFIED (exit ${rc})"
+        result="INFRASTRUCTURE_ERROR"
+        echo "::error title=Private CI stage unverified::${stage} assertion evidence could not be recorded. Private command output was intentionally withheld from this public log."
       fi
-    fi
-    add_row "$stage" "UNVERIFIED (exit ${rc})"
-    if [[ "$result" != "FAILED" ]]; then
-      result="INFRASTRUCTURE_ERROR"
-    fi
-    if [[ "$result" == "FAILED" ]]; then
-      echo "::notice title=Private CI assertion failed::${stage} reported a validated failure. Private command output was intentionally withheld from this public log."
     else
-      echo "::error title=Private CI stage unverified::${stage} returned exit code ${rc} without assertion evidence. Private command output was intentionally withheld from this public log."
+      if [[ -n "$diagnostic_file" ]]; then
+        local classification="UNDETERMINED"
+        local preflight_json=""
+        if [[ "$target_alias" == "repo-04" && "$stage" == "portable-ci-entrypoint" ]] && (( rc > 0 && rc < 124 )); then
+          classification="CLIENT_PREFLIGHT_NONZERO"
+          preflight_json="$(python3 "$hub_root/scripts/common/bridge-evidence.py" extract-preflight "$log_file" 2>/dev/null || true)"
+        fi
+        if [[ -n "$preflight_json" ]]; then
+          printf '{"classification":"%s","stage":"%s","exitCode":%s,"preflight":%s}\n' "$classification" "$stage" "$rc" "$preflight_json" > "$diagnostic_file" || true
+        else
+          printf '{"classification":"%s","stage":"%s","exitCode":%s}\n' "$classification" "$stage" "$rc" > "$diagnostic_file" || true
+        fi
+        if [[ "$classification" == "CLIENT_PREFLIGHT_NONZERO" && "$preflight_json" == *'"failedStages":["'* ]]; then
+          result="FAILED"
+        fi
+      fi
+      add_row "$stage" "UNVERIFIED (exit ${rc})"
+      if [[ "$result" != "FAILED" ]]; then
+        result="INFRASTRUCTURE_ERROR"
+      fi
+      if [[ "$result" == "FAILED" ]]; then
+        echo "::notice title=Private CI assertion failed::${stage} reported a validated failure. Private command output was intentionally withheld from this public log."
+      else
+        echo "::error title=Private CI stage unverified::${stage} returned exit code ${rc} without assertion evidence. Private command output was intentionally withheld from this public log."
+      fi
     fi
     rm -f "$log_file"
     overall_rc=$rc
