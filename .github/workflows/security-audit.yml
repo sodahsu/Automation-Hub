@@ -8,6 +8,7 @@ on:
       - '.github/workflows/**'
       - 'scripts/common/**'
       - 'scripts/security/**'
+      - 'config/ci-log-recipients.txt'
       - 'SECURITY.md'
   workflow_dispatch:
 

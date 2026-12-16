@@ -21,6 +21,18 @@ overall_rc=0
 stage_results=""
 result="PASSED"
 hub_root="$(cd "$(dirname "$0")/../.." && pwd)"
+encrypted_log_file="${ENCRYPTED_LOG_FILE:-}"
+encrypted_log_recipients="${ENCRYPTED_LOG_RECIPIENTS:-}"
+encrypted_log_status_file="${ENCRYPTED_LOG_STATUS_FILE:-}"
+age_bin="${AGE_BIN:-}"
+unset ENCRYPTED_LOG_FILE ENCRYPTED_LOG_RECIPIENTS ENCRYPTED_LOG_STATUS_FILE AGE_BIN
+
+raw_log_dir=""
+stage_log_seq=0
+if [[ -n "$encrypted_log_file" ]]; then
+  raw_log_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/automation-hub-raw-logs.XXXXXX")"
+  chmod 700 "$raw_log_dir"
+fi
 
 PYTHON_BIN="${PYTHON_BIN:-}"
 resolve_python() {
@@ -132,8 +144,55 @@ sys.stdout.write("\n")
   fi
 }
 
+capture_stage_log() {
+  local stage="$1"
+  local src_log="$2"
+  local status_label="$3"
+  local rc="$4"
+  if [[ -z "${raw_log_dir:-}" || ! -d "${raw_log_dir:-}" ]]; then
+    return 0
+  fi
+  stage_log_seq=$((stage_log_seq + 1))
+  local safe_stage
+  safe_stage="$(printf '%s' "$stage" | tr -cs '[:alnum:]_-' '-')"
+  local dest
+  dest="$(printf '%s/%02d-%s.log' "$raw_log_dir" "$stage_log_seq" "$safe_stage")"
+  {
+    printf '=== stage: %s | status: %s | exit: %s ===\n' "$stage" "$status_label" "$rc"
+    if [[ -f "$src_log" ]]; then
+      cat "$src_log"
+    fi
+  } > "$dest" 2>/dev/null || true
+}
+
+encrypt_private_logs() {
+  if [[ -z "${encrypted_log_file:-}" || -z "${raw_log_dir:-}" || ! -d "${raw_log_dir:-}" ]]; then
+    return 0
+  fi
+  {
+    printf 'target=%s\n' "${target_alias:-unknown}"
+    printf 'result=%s\n' "${result:-INFRASTRUCTURE_ERROR}"
+    printf 'overall_rc=%s\n' "${overall_rc:-0}"
+    printf '\n| Stage | Status |\n| --- | --- |\n'
+    if (( ${#rows[@]} > 0 )); then
+      printf '%s\n' "${rows[@]}"
+    fi
+  } > "${raw_log_dir}/00-run-meta.txt" 2>/dev/null || true
+
+  bash "$hub_root/scripts/common/encrypt-private-log.sh" \
+    "$raw_log_dir" \
+    "$encrypted_log_recipients" \
+    "$encrypted_log_file" \
+    "$age_bin" \
+    "$encrypted_log_status_file" >/dev/null 2>&1 || true
+}
+
 cleanup_logs() {
+  encrypt_private_logs || true
   rm -f "${RUNNER_TEMP:-/tmp}"/automation-hub-*.log 2>/dev/null || true
+  if [[ -n "${raw_log_dir:-}" ]]; then
+    rm -rf "$raw_log_dir" 2>/dev/null || true
+  fi
   if [[ -n "${stage_results:-}" ]]; then
     rm -rf "$stage_results"
   fi
@@ -150,35 +209,56 @@ run_stage() {
 
   if "$@" >"$log_file" 2>&1; then
     add_row "$stage" "PASS"
+    capture_stage_log "$stage" "$log_file" "PASS" 0
     rm -f "$log_file"
     return 0
   else
     local rc=$?
-    if [[ -n "$diagnostic_file" ]]; then
-      local classification="UNDETERMINED"
-      local preflight_json=""
-      if [[ "$target_alias" == "repo-04" && "$stage" == "portable-ci-entrypoint" ]] && (( rc > 0 && rc < 126 )); then
-        classification="CLIENT_PREFLIGHT_NONZERO"
-        preflight_json="$(python3 "$hub_root/scripts/common/bridge-evidence.py" extract-preflight "$log_file" 2>/dev/null || true)"
-      fi
-      if [[ -n "$preflight_json" ]]; then
-        printf '{"classification":"%s","stage":"%s","exitCode":%s,"preflight":%s}\n' "$classification" "$stage" "$rc" "$preflight_json" > "$diagnostic_file" || true
-      else
-        printf '{"classification":"%s","stage":"%s","exitCode":%s}\n' "$classification" "$stage" "$rc" > "$diagnostic_file" || true
-      fi
-      if [[ "$classification" == "CLIENT_PREFLIGHT_NONZERO" && "$preflight_json" == *'"failedStages":["'* ]]; then
+    local stage_log_status="UNVERIFIED"
+    local assertion_code=""
+    if [[ -n "$diagnostic_file" ]] && (( rc > 0 && rc < 124 )); then
+      assertion_code="$(python3 "$hub_root/scripts/common/bridge-evidence.py" extract-assertion "$log_file" "$stage" "$rc" 2>/dev/null || true)"
+    fi
+    if [[ -n "$assertion_code" ]]; then
+      if printf '{"classification":"TARGET_ASSERTION_NONZERO","stage":"%s","exitCode":%s,"assertionCode":"%s"}\n' \
+          "$stage" "$rc" "$assertion_code" > "$diagnostic_file"; then
+        add_row "$stage" "FAIL"
+        stage_log_status="FAIL"
         result="FAILED"
+        echo "::notice title=Private CI assertion failed::${stage} reported a Hub-validated assertion failure. Private command output was intentionally withheld from this public log."
+      else
+        add_row "$stage" "UNVERIFIED (exit ${rc})"
+        result="INFRASTRUCTURE_ERROR"
+        echo "::error title=Private CI stage unverified::${stage} assertion evidence could not be recorded. Private command output was intentionally withheld from this public log."
+      fi
+    else
+      if [[ -n "$diagnostic_file" ]]; then
+        local classification="UNDETERMINED"
+        local preflight_json=""
+        if [[ "$target_alias" == "repo-04" && "$stage" == "portable-ci-entrypoint" ]] && (( rc > 0 && rc < 124 )); then
+          classification="CLIENT_PREFLIGHT_NONZERO"
+          preflight_json="$(python3 "$hub_root/scripts/common/bridge-evidence.py" extract-preflight "$log_file" 2>/dev/null || true)"
+        fi
+        if [[ -n "$preflight_json" ]]; then
+          printf '{"classification":"%s","stage":"%s","exitCode":%s,"preflight":%s}\n' "$classification" "$stage" "$rc" "$preflight_json" > "$diagnostic_file" || true
+        else
+          printf '{"classification":"%s","stage":"%s","exitCode":%s}\n' "$classification" "$stage" "$rc" > "$diagnostic_file" || true
+        fi
+        if [[ "$classification" == "CLIENT_PREFLIGHT_NONZERO" && "$preflight_json" == *'"failedStages":["'* ]]; then
+          result="FAILED"
+        fi
+      fi
+      add_row "$stage" "UNVERIFIED (exit ${rc})"
+      if [[ "$result" != "FAILED" ]]; then
+        result="INFRASTRUCTURE_ERROR"
+      fi
+      if [[ "$result" == "FAILED" ]]; then
+        echo "::notice title=Private CI assertion failed::${stage} reported a validated failure. Private command output was intentionally withheld from this public log."
+      else
+        echo "::error title=Private CI stage unverified::${stage} returned exit code ${rc} without assertion evidence. Private command output was intentionally withheld from this public log."
       fi
     fi
-    add_row "$stage" "UNVERIFIED (exit ${rc})"
-    if [[ "$result" != "FAILED" ]]; then
-      result="INFRASTRUCTURE_ERROR"
-    fi
-    if [[ "$result" == "FAILED" ]]; then
-      echo "::notice title=Private CI assertion failed::${stage} reported a validated failure. Private command output was intentionally withheld from this public log."
-    else
-      echo "::error title=Private CI stage unverified::${stage} returned exit code ${rc} without assertion evidence. Private command output was intentionally withheld from this public log."
-    fi
+    capture_stage_log "$stage" "$log_file" "$stage_log_status" "$rc"
     rm -f "$log_file"
     overall_rc=$rc
     return "$rc"
@@ -195,9 +275,11 @@ run_advisory() {
 
   if "$@" >"$log_file" 2>&1; then
     add_row "$stage" "ADVISORY"
+    capture_stage_log "$stage" "$log_file" "ADVISORY" 0
   else
     local rc=$?
     add_row "$stage" "ADVISORY (exit ${rc})"
+    capture_stage_log "$stage" "$log_file" "ADVISORY" "$rc"
   fi
   rm -f "$log_file"
   return 0
@@ -265,6 +347,7 @@ if [[ "$target_alias" == "repo-06" ]]; then
   if "$PYTHON_BIN" 90_System/scripts/relation-health.py >"$relation_log" 2>&1; then
     if grep -qE "(非法關係類型|右側沒有 wikilink|目標不存在|自我指向)：[1-9]" "$relation_log"; then
       add_row "relation-health" "FAIL (contract)"
+      capture_stage_log "relation-health" "$relation_log" "FAIL" 1
       rm -f "$relation_log"
       overall_rc=1
       result="FAILED"
@@ -272,10 +355,12 @@ if [[ "$target_alias" == "repo-06" ]]; then
       exit "$overall_rc"
     fi
     add_row "relation-health" "PASS"
+    capture_stage_log "relation-health" "$relation_log" "PASS" 0
     rm -f "$relation_log"
   else
     rc=$?
     add_row "relation-health" "UNVERIFIED (exit ${rc})"
+    capture_stage_log "relation-health" "$relation_log" "UNVERIFIED" "$rc"
     rm -f "$relation_log"
     overall_rc=$rc
     result="INFRASTRUCTURE_ERROR"
