@@ -85,7 +85,7 @@ assert_denied_status_fails_closed(claim_script, 'Unable to write pending status 
 assert_denied_status_fails_closed(report_script, 'Unable to write error status (HTTP 403).')
 
 detector = yaml.safe_load((root / '.github/workflows/detect-private-changes.yml').read_text())
-detector_script = detector['jobs']['detect']['steps'][0]['run']
+detector_script = next(step['run'] for step in detector['jobs']['detect']['steps'] if step.get('name') == 'Detect private push activity')
 assert 'aliases=(repo-01 repo-02 repo-03 repo-04 repo-05 repo-06)' in detector_script
 pr_scan = detector_script[detector_script.index('pr_failures=0'):]
 assert '[[ "${alias}" == "repo-06" ]] && continue' not in pr_scan
