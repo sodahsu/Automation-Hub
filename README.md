@@ -248,7 +248,7 @@ Hub 會鏡像其 contract-oriented CI：
 - architecture contract validation
 - strict OpenSpec validation
 
-此 alias 使用 Node `20.19.0`，與原 private CI 對齊。
+此 alias 使用 Node `22.23.5`，以現行 `private-ci.yml` 的 runtime pin 為準。
 
 原本獨立的 scheduled upstream-watch 不納入一般 CI，因為它屬於 monitoring/reporting，而不是 source validation gate。
 
