@@ -1,6 +1,6 @@
 # TASK_PROGRESS
 
-更新：2026-10-23
+更新：2026-12-16（遠端文件核對；未重跑 CI）
 狀態：active
 
 > 過期後先重新驗證 GitHub runtime、OpenSpec 與 PR 狀態；本檔是接手入口，不取代 source-of-truth。
@@ -9,7 +9,7 @@
 
 - `task/34-enforce-eligibility`：PR #47 已合併；6.5 六倉 regression 證據已由 PR #49 收入 main，7.1 獨立 review 已採納，見 `openspec/changes/strengthen-bridge-eligibility/evidence/independent-review-7-1.md`。6.1／6.2／6.3 尚未驗證，change 維持 active、不歸檔（屬 fail-closed 閘門驗收，不依新歸檔規則移出）。
 - 目前 owner：Automation-Hub 的 public CI / private-repo orchestration。
-- ACTIVE：0。
+- ACTIVE：以 `openspec/changes/` 為準；`strengthen-bridge-eligibility` 的 6.1–6.3 與歸檔仍待驗證。
 - WAITING-HUMAN：`claude-0700-minimal-wake`（見下方「進行中：claude-0700-minimal-wake」）。`claude-window-trigger` 已於 2026-10-23 撤銷（dropped）並歸檔，workflow 與文件已刪除；`align-external-scheduler-to-15m` 已於 2026-10-23 被 `detector-cadence-5m` 取代並歸檔。
 - 2026-10-13 PR #23（`perf/throttle-private-detector-20261012`）已合併；workflow 端加入每 15 分鐘（UTC 00/15/30/45）節流檢查，防禦非整數倍分的過早喚醒（2026-10-23 起由 `detector-cadence-5m` 改為每 5 分鐘）。
 - 2026-10-09 起 `run-private-pr-heads` 已歸檔（使用者批准）；四項使用者端驗證延後，仍在下方「Next Action」，清單見 `openspec/changes/archive/2026-10-09-run-private-pr-heads/DEFERRED.md`。
@@ -47,7 +47,7 @@ Hub repo 本身不修改 workflow；目標私有 repo #543 / Automation-Hub run 
 - 完成：PR #26 已合併（`9edcad7`）；2026-10-23 04:35–05:45Z 有 15 個連續完整掃描 run，相鄰建立間隔 4:45–5:26（排除非排程喚醒後，排程 run 彼此間隔 4:45–5:06）；證據見歸檔 evidence。目標私有 repo PR #655 已將 `hook-wiring-integrity` 改為 5 分鐘。
 - 取代：`align-external-scheduler-to-15m`（方向相反）已於 2026-10-23 以 `--skip-specs` 歸檔。
 
-### 進行中：claude-0700-minimal-wake（07:00 喚醒改由外部排程為主）
+### 歷史紀錄：claude-0700-minimal-wake（規格已歸檔；外部排程現況待查）（07:00 喚醒改由外部排程為主）
 
 - 2026-10-23 使用者授權主代理裁決，change：`openspec/changes/archive/2026-12-13-claude-0700-minimal-wake/`（分支 `task/detector-cadence-5m`，與 `detector-cadence-5m` 同一條分支）。
 - 起因：GitHub `schedule` 25 筆（2026-09-29 至 2026-10-23）實測落在台北 08:28–11:15，比 07:00 晚 1 小時 28 分至 4 小時 15 分；cron 與 `timezone: Asia/Taipei` 沒有寫錯。證據：`openspec/changes/archive/2026-12-13-claude-0700-minimal-wake/evidence/scheduled-runs-2026-10-23.md`。
@@ -62,7 +62,7 @@ Hub repo 本身不修改 workflow；目標私有 repo #543 / Automation-Hub run 
 2026-10-23 使用者決定先記錄、不實作。屬跨 repo 完整流程（Hub 與兩個目標私有 repo），動工前需另開 OpenSpec change。
 
 - 效益：依 2026-10-13～10-23 實測，`vault-health` 是 private Actions 最大的剩餘消耗，約 20 分鐘／10 天。
-- 前置條件一：Hub 的 repo-06 要支援 PR 模式。目前 PR 模式只支援 repo-01～05，repo-06 只驗 main（`sha` 帶 repo-06 會在任何網路請求前失敗）。
+- 前置條件一：Hub 的 repo-06 要支援 PR 模式。現行 workflow 已支援 repo-06 PR 模式；實際 status token scope 與 exact-SHA 線上驗收仍待確認。
 - 前置條件二：目標私有 repo 的 `claude.yml`／`gemini.yml` 目前以 `vault-health.yml` 的 run 作為 vault PR 的等待條件（約第 343／416 行），要改成等 `automation-hub/private-ci` status。
 
 ## Next Action
