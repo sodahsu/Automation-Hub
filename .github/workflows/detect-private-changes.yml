@@ -33,7 +33,7 @@ jobs:
     steps:
       # 終態確認腳本在 repo 內以離線 fixture 測試；detector 只呼叫它，不內嵌邏輯。
       - name: Checkout Automation Hub
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 

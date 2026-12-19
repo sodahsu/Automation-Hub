@@ -46,7 +46,7 @@ jobs:
       claimed_attempt: ${{ steps.claim.outputs.claimed_attempt }}
     steps:
       - name: Checkout trusted Hub mapping validator
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -159,7 +159,7 @@ jobs:
 
     steps:
       - name: Checkout Automation Hub
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -287,7 +287,7 @@ jobs:
       - name: Set up Node 22 runtime for repo-05 OpenSpec
         id: setup_node_05
         if: ${{ matrix.target == 'repo-05' }}
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.23.5'
           package-manager-cache: false
@@ -295,7 +295,7 @@ jobs:
       - name: Set up Node 22 runtime
         id: setup_node
         if: ${{ matrix.target != 'repo-05' && hashFiles('workspace/package.json') != '' }}
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           package-manager-cache: false
@@ -382,7 +382,7 @@ jobs:
       - name: Upload sanitized stage evidence
         if: ${{ always() && steps.publish.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hub-stage-evidence-${{ matrix.target }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/stage-evidence/stage-evidence.json
@@ -392,7 +392,7 @@ jobs:
       - name: Upload encrypted private log
         if: ${{ always() && steps.publish.outcome == 'success' && steps.publish.outputs.encrypted_log_ready == 'true' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hub-private-log-${{ matrix.target }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/encrypted-private-log/private-log.tar.gz.age
@@ -428,7 +428,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout Automation Hub
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
