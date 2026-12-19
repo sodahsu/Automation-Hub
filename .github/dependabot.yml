@@ -5,7 +5,6 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
-      day: "monday"
       time: "09:30"
       timezone: "Asia/Taipei"
     open-pull-requests-limit: 1
