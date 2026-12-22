@@ -50,5 +50,5 @@ jobs:
             Reply exactly: OK
             Do not inspect files, use tools, modify the repository, or perform any other task.
           claude_args: |
-            --model claude-haiku-4-5
+            --model claude-haiku-5-5
             --max-turns 1
