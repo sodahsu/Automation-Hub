@@ -28,3 +28,4 @@
 - PR 合併後，由 repo-05 在 `check-candidates.py` 對確認的 reviewBy assertion 失敗輸出 `HUB_CI_ASSERTION_V1:CANDIDATE_REVIEW_BY_EXPIRED`；原始候選內容與數量不得輸出為 Hub 證據。
 - PR 合併後，由 repo-06 的 metadata-normalizer 僅在完成 assertion 檢查且確定失敗時輸出 `HUB_CI_ASSERTION_V1:ASSERTION_FAILED`；若要公開更具體原因，先協調 Hub 增列固定 stage/code 映射。
 - PR 合併後，逐一盤點其他 alias 的檢查 assertion 失敗契約；未完成 Hub 白名單映射前維持 UNVERIFIED。
+- 2026-12-23 歸檔時的狀態：repo-05 已完成；repo-06 與其他 alias 的盤點屬後續開發，已記在 sodahsu/Ai-agent#1448。
