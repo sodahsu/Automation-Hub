@@ -9,8 +9,8 @@ CONTEXT = "automation-hub/private-ci"
 STAGES = set("""
 adapter python-runtime package-json package-lock package-manager install local-git-baseline
 unit-tests candidate-contract architecture-json architecture-doc openspec-strict
-python-deps skill-sync health-unit-tests metadata-normalizer vault-health followup-radar
-stale-fact-audit hub-drift index-drift relation-health memory-health source-link-format
+python-deps entry-sync skill-sync health-unit-tests metadata-normalizer vault-health followup-radar
+stale-fact-audit hub-drift index-drift relation-health graph-link-drift memory-health source-link-format
 claim-harvest source-backlog portable-ci-entrypoint check:ci lint typecheck test build
 """.split())
 SETUP = set("package-json package-lock package-manager install local-git-baseline python-deps python-runtime".split())
@@ -22,8 +22,8 @@ REQUIRED = {
     "repo-03": {"package-json", "package-lock", "install", "check:ci"},
     "repo-04": {"install", "portable-ci-entrypoint"},
     "repo-05": set("unit-tests candidate-contract architecture-json architecture-doc openspec-strict".split()),
-    "repo-06": set("""skill-sync health-unit-tests metadata-normalizer vault-health followup-radar hub-drift
-        index-drift relation-health memory-health source-link-format""".split()),
+    "repo-06": set("""entry-sync skill-sync health-unit-tests metadata-normalizer vault-health followup-radar hub-drift
+        index-drift relation-health graph-link-drift memory-health source-link-format""".split()),
 }
 ENFORCED = set(REQUIRED)
 STATUSES = {"PASS", "FAIL", "ADVISORY", "SKIP", "UNVERIFIED"}

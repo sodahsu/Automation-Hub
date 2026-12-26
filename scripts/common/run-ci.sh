@@ -334,6 +334,7 @@ if [[ "$target_alias" == "repo-06" ]]; then
   else
     add_row "python-deps" "PASS (cached)"
   fi
+  run_stage "entry-sync" bash 90_System/scripts/sync-entry-shared.sh --check || { write_summary; exit "$overall_rc"; }
   run_stage "skill-sync" "$PYTHON_BIN" 90_System/scripts/check-skill-sync.py || { write_summary; exit "$overall_rc"; }
   run_stage "health-unit-tests" "$PYTHON_BIN" -m unittest discover -s 90_System/tests -p "test_*.py" -v || { write_summary; exit "$overall_rc"; }
   run_stage "metadata-normalizer" "$PYTHON_BIN" 90_System/scripts/metadata-normalizer.py check --format json || { write_summary; exit "$overall_rc"; }
@@ -368,6 +369,7 @@ if [[ "$target_alias" == "repo-06" ]]; then
     exit "$overall_rc"
   fi
 
+  run_stage "graph-link-drift" "$PYTHON_BIN" 90_System/scripts/materialize_relation_links.py --check || { write_summary; exit "$overall_rc"; }
   run_stage "memory-health" "$PYTHON_BIN" 90_System/scripts/memory-health.py --strict || { write_summary; exit "$overall_rc"; }
   run_stage "source-link-format" "$PYTHON_BIN" 90_System/scripts/fix-source-links.py || { write_summary; exit "$overall_rc"; }
   add_row "claim-harvest" "SKIP (schedule-only)"
