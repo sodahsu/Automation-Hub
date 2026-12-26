@@ -68,7 +68,8 @@ with open(sys.argv[1], encoding="utf-8") as f:
 assert data == {"classification": "UNDETERMINED", "stage": "check:ci", "exitCode": 7}, data
 PY
 
-mkdir -p "$tmp/repo-06" "$tmp/python-bin"
+mkdir -p "$tmp/repo-06/90_System/scripts" "$tmp/python-bin"
+printf '%s\n' 'exit "${ENTRY_SYNC_RC:-0}"' > "$tmp/repo-06/90_System/scripts/sync-entry-shared.sh"
 cat > "$tmp/python-bin/python3" <<'SH'
 #!/usr/bin/env bash
 if [[ "$*" == *stale-fact-audit.py* ]]; then exit 9; fi
@@ -86,6 +87,20 @@ with open(sys.argv[1], encoding="utf-8") as f:
     statuses = {stage["status"] for stage in json.load(f)["stages"]}
 assert {"PASS", "ADVISORY", "SKIP"} <= statuses, statuses
 PY
+# 實際跑出來的 PASS 必須涵蓋必要集合，否則每一輪都會被降為 UNVERIFIED。
+"$real_python3" - "$evidence" "$root/scripts/common/bridge-evidence.py" <<'PY'
+import json
+import re
+import sys
+stages = {s["name"] for s in json.load(open(sys.argv[1], encoding="utf-8"))["stages"] if s["status"] == "PASS"}
+source = open(sys.argv[2], encoding="utf-8").read()
+required = set(re.search(r'"repo-06": set\("""(.*?)"""', source, re.S).group(1).split())
+assert {"entry-sync", "graph-link-drift"} <= required, required
+assert required <= stages, required - stages
+PY
+rc=0
+ENTRY_SYNC_RC=1 REAL_PYTHON3="$real_python3" PYTHON_BIN="$tmp/python-bin/python3" PATH="$tmp/python-bin:$PATH" bash "$runner" "$tmp/repo-06" "$tmp/repo-06.md" repo-06 "$evidence" >/dev/null 2>&1 || rc=$?
+[[ "$rc" != 0 ]] || { echo "entry-sync failure did not fail repo-06" >&2; exit 1; }
 
 mkdir -p "$tmp/unsupported"
 evidence="$tmp/skip/stage-evidence.json"
