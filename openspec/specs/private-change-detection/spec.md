@@ -320,7 +320,7 @@ Bridge **MUST** 為 `repo-01`～`repo-06` 各自維護只含 public-safe stage �
 | repo-03 | `package-json`、`package-lock`、`install`、`check:ci` |
 | repo-04 | `install`、`portable-ci-entrypoint` |
 | repo-05 | `unit-tests`、`candidate-contract`、`architecture-json`、`architecture-doc`、`openspec-strict` |
-| repo-06 | `skill-sync`、`health-unit-tests`、`metadata-normalizer`、`vault-health`、`followup-radar`、`hub-drift`、`index-drift`、`relation-health`、`memory-health`、`source-link-format` |
+| repo-06 | `entry-sync`、`skill-sync`、`health-unit-tests`、`metadata-normalizer`、`vault-health`、`followup-radar`、`hub-drift`、`index-drift`、`relation-health`、`graph-link-drift`、`memory-health`、`source-link-format` |
 
 #### Scenario: 只有 lint 通過
 
