@@ -148,6 +148,20 @@ private repo 自己的 Actions 停擺時（例如帳號付款問題），PR 仍�
   ```
 
   分頁必須完整；以每筆 status 的 `created_at` 到現在的秒數除以 60 並向下取整，作為該筆狀態年齡（分鐘）。只剩仍為 `pending` 的 reservation 時，只有在確認原 detector run 已終止、該 SHA 狀態歷史完整、沒有競爭 claim，且查無該 SHA queued／running／completed 的 bridge run 後，才可依規格人工派工：`gh workflow run private-ci.yml -R sodahsu/Automation-Hub --ref main -f target="$ALIAS" -f sha="$SHA"`。指令只在維護者自己的環境執行，`$SHA` 必須是完整 SHA；reservation 本身不授權派工，也不會被自動搶占。若已有原 bridge run，檢查該 run 結果，需要時在原 run 選 **Re-run all jobs**；若原 run 已 PASS，立即停止且不得再派工。若分頁／狀態歷史不完整、原 run 無法確認，或查詢證據不足，停在查原 run，不進入手動派工。
+- 沒有建立 job 的 bridge run 人工復原：GitHub 偶爾建立了 run 卻沒有建立 job，run 一直停在 `queued`，無法 **Re-run all jobs**。下列條件**全部**成立時，維護者可對同一 SHA 手動派工一次（上述「不要建立新 dispatch」的例外）：(1) 該 SHA 沒有 `automation-hub/private-ci` status；(2) 最新的 `automation-hub/private-ci-dispatch` 是終態 `success`，其 `target_url` 指向的 bridge run 仍是 `queued`；(3) 該 run 建立超過 15 分鐘，且 jobs `total_count` 為 0。任一項不成立或無法查證就不派工；detector 不會自動重派或取代 reservation。以下只在維護者自己的環境執行，`<run-id>` 取自上述 `target_url`：
+
+  ```sh
+  # 1. 條件 1、2：確認沒有 private-ci，並取得最新的 dispatch 終態與 run URL
+  gh api -X GET "repos/$REPO/commits/$SHA/statuses" --paginate --jq '.[] | select(.context | startswith("automation-hub/private-ci")) | [.context, .state, .created_at, .target_url] | @tsv'
+  # 2. 條件 2、3：run 狀態與建立後分鐘數
+  gh api "repos/sodahsu/Automation-Hub/actions/runs/<run-id>" --jq '[.status, ((now - (.created_at | fromdateiso8601)) / 60 | floor)] | @tsv'
+  # 3. 條件 3：job 數必須為 0
+  gh api "repos/sodahsu/Automation-Hub/actions/runs/<run-id>/jobs?filter=all" --jq '.total_count'
+  # 4. 三項全部成立才派工，只派一次
+  gh workflow run private-ci.yml -R sodahsu/Automation-Hub --ref main -f target="$ALIAS" -f sha="$SHA"
+  ```
+
+  派工後重跑第 1 個指令：應出現指向新 run 的 `automation-hub/private-ci`，`pending` 不算通過，等終態結果。若仍沒有出現，不要再次派工，改查新 run。
 - 結果：`automation-hub/private-ci` commit status 依序為 `pending` → `success`／`failure`／`error`，`target_url` 指向 Public run，description 只含清理過的 PASS／FAIL／SKIP 計數。
 - job 名稱為 `CI — <alias> · PR`，不會被 detector 當成 default branch 的結果；concurrency group 帶入 sha，不會卡住 main 的健康檢查。
 - Detector 的 step summary 只寫每個 alias 的 `PR RUN n / PR SKIP m / UNCONFIRMED k` 計數（k 為派工後未能寫成終態、維持 pending 的次數），不寫 PR 編號、標題、分支或作者。
